@@ -1,0 +1,31 @@
+{
+  "struct": "LibTypes.Freeze",
+  "numberOfBytes": "128",
+  "inArray": true,
+  "members": [
+    {
+      "label": "buyer",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint64"
+    },
+    {
+      "label": "amount",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "deadline",
+      "slot": "2",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "autoBuy",
+      "slot": "3",
+      "offset": 0,
+      "type": "bool"
+    }
+  ]
+}

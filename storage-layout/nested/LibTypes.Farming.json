@@ -1,0 +1,19 @@
+{
+  "struct": "LibTypes.Farming",
+  "numberOfBytes": "64",
+  "inArray": false,
+  "members": [
+    {
+      "label": "endTime",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "isActive",
+      "slot": "1",
+      "offset": 0,
+      "type": "bool"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+[
+  {
+    "label": "selectorToFacetAndPosition",
+    "slot": "0",
+    "offset": 0,
+    "type": "mapping(bytes4 => struct LibDiamond.FacetAddressAndPosition)"
+  },
+  {
+    "label": "facetFunctionSelectors",
+    "slot": "1",
+    "offset": 0,
+    "type": "mapping(address => struct LibDiamond.FacetFunctionSelectors)"
+  },
+  {
+    "label": "_usedHashes",
+    "slot": "2",
+    "offset": 0,
+    "type": "mapping(bytes32 => bool)"
+  },
+  {
+    "label": "facetAddresses",
+    "slot": "3",
+    "offset": 0,
+    "type": "address[]"
+  },
+  {
+    "label": "supportedInterfaces",
+    "slot": "4",
+    "offset": 0,
+    "type": "mapping(bytes4 => bool)"
+  },
+  {
+    "label": "contractOwner",
+    "slot": "5",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "contracts",
+    "slot": "6",
+    "offset": 0,
+    "type": "struct LibTypes.Contracts"
+  },
+  {
+    "label": "domainSeparator",
+    "slot": "14",
+    "offset": 0,
+    "type": "bytes32"
+  },
+  {
+    "label": "reentrancyStatus",
+    "slot": "15",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "signatureVerify",
+    "slot": "16",
+    "offset": 0,
+    "type": "bool"
+  },
+  {
+    "label": "additionalContracts",
+    "slot": "17",
+    "offset": 0,
+    "type": "mapping(bytes32 => address)"
+  }
+]

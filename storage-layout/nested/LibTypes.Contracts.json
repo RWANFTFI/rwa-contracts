@@ -1,0 +1,55 @@
+{
+  "struct": "LibTypes.Contracts",
+  "numberOfBytes": "256",
+  "inArray": false,
+  "members": [
+    {
+      "label": "paymentToken",
+      "slot": "0",
+      "offset": 0,
+      "type": "contract IERC20"
+    },
+    {
+      "label": "adminContract",
+      "slot": "1",
+      "offset": 0,
+      "type": "contract IAdminContract"
+    },
+    {
+      "label": "regularContract",
+      "slot": "2",
+      "offset": 0,
+      "type": "contract INFT"
+    },
+    {
+      "label": "ambContract",
+      "slot": "3",
+      "offset": 0,
+      "type": "contract INFT"
+    },
+    {
+      "label": "giftContract",
+      "slot": "4",
+      "offset": 0,
+      "type": "contract IGiftNFT"
+    },
+    {
+      "label": "voucherContract",
+      "slot": "5",
+      "offset": 0,
+      "type": "contract IVoucher"
+    },
+    {
+      "label": "tokenReserve",
+      "slot": "6",
+      "offset": 0,
+      "type": "contract ITokenReserve"
+    },
+    {
+      "label": "dao",
+      "slot": "7",
+      "offset": 0,
+      "type": "address"
+    }
+  ]
+}

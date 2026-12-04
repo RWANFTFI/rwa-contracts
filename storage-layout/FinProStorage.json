@@ -1,0 +1,14 @@
+[
+  {
+    "label": "ledger",
+    "slot": "0",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "consent",
+    "slot": "1",
+    "offset": 0,
+    "type": "mapping(uint64 => bool)"
+  }
+]

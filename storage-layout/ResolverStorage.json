@@ -1,0 +1,32 @@
+[
+  {
+    "label": "registeredTokens",
+    "slot": "0",
+    "offset": 0,
+    "type": "mapping(uint256 => struct LibTypes.RegisteredNFT)"
+  },
+  {
+    "label": "owners",
+    "slot": "1",
+    "offset": 0,
+    "type": "mapping(uint64 => uint256)"
+  },
+  {
+    "label": "minted",
+    "slot": "2",
+    "offset": 0,
+    "type": "mapping(uint32 => uint256)"
+  },
+  {
+    "label": "giftsMinted",
+    "slot": "3",
+    "offset": 0,
+    "type": "mapping(uint32 => uint256)"
+  },
+  {
+    "label": "vouchers",
+    "slot": "4",
+    "offset": 0,
+    "type": "mapping(uint256 => struct LibTypes.Voucher)"
+  }
+]

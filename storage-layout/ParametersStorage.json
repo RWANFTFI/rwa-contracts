@@ -1,0 +1,68 @@
+[
+  {
+    "label": "legacyParameters",
+    "slot": "0",
+    "offset": 0,
+    "type": "struct LibTypes.Parameters"
+  },
+  {
+    "label": "minParamValues",
+    "slot": "22",
+    "offset": 0,
+    "type": "mapping(enum LibTypes.ParameterField => uint256[22])"
+  },
+  {
+    "label": "maxParamValues",
+    "slot": "23",
+    "offset": 0,
+    "type": "mapping(enum LibTypes.ParameterField => uint256[22])"
+  },
+  {
+    "label": "minNftValues",
+    "slot": "24",
+    "offset": 0,
+    "type": "mapping(enum LibTypes.NftField => uint256[11])"
+  },
+  {
+    "label": "maxNftValues",
+    "slot": "25",
+    "offset": 0,
+    "type": "mapping(enum LibTypes.NftField => uint256[11])"
+  },
+  {
+    "label": "minGiftValues",
+    "slot": "26",
+    "offset": 0,
+    "type": "mapping(enum LibTypes.GiftField => uint256[])"
+  },
+  {
+    "label": "maxGiftValues",
+    "slot": "27",
+    "offset": 0,
+    "type": "mapping(enum LibTypes.GiftField => uint256[])"
+  },
+  {
+    "label": "regularTypes",
+    "slot": "28",
+    "offset": 0,
+    "type": "struct LibTypes.NFT[]"
+  },
+  {
+    "label": "giftTypes",
+    "slot": "29",
+    "offset": 0,
+    "type": "struct LibTypes.GiftNFT[]"
+  },
+  {
+    "label": "txFeeMin",
+    "slot": "30",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "txFeeMax",
+    "slot": "31",
+    "offset": 0,
+    "type": "uint256"
+  }
+]

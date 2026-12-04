@@ -1,0 +1,163 @@
+{
+  "struct": "LibTypes.Parameters",
+  "numberOfBytes": "704",
+  "inArray": false,
+  "members": [
+    {
+      "label": "accumulativeTransferFee",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "accumulativePercent",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "accumulativeUseFee",
+      "slot": "2",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "sponsorPercentFirst",
+      "slot": "3",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "sponsorPercent",
+      "slot": "4",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "tokenReservePercentFirst",
+      "slot": "5",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "tokenReservePercent",
+      "slot": "6",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "toDevsPercentFirst",
+      "slot": "7",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "toDevsPercent",
+      "slot": "8",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "matchingPercent",
+      "slot": "9",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "fee",
+      "slot": "10",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "loanFee",
+      "slot": "11",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "withdrawalFee",
+      "slot": "12",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "giftPrice",
+      "slot": "13",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "claimFrozenSponsorPercent",
+      "slot": "14",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "businessSaleFee",
+      "slot": "15",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "accumulativeDecayTime",
+      "slot": "16",
+      "offset": 0,
+      "type": "uint32"
+    },
+    {
+      "label": "decayTimeNFTM",
+      "slot": "16",
+      "offset": 4,
+      "type": "uint32"
+    },
+    {
+      "label": "totalDistributePercent",
+      "slot": "16",
+      "offset": 8,
+      "type": "uint16"
+    },
+    {
+      "label": "giftHoldLimit",
+      "slot": "16",
+      "offset": 10,
+      "type": "uint16"
+    },
+    {
+      "label": "businessSale",
+      "slot": "16",
+      "offset": 12,
+      "type": "bool"
+    },
+    {
+      "label": "matchingThresholds",
+      "slot": "17",
+      "offset": 0,
+      "type": "uint80[3]"
+    },
+    {
+      "label": "accumulativeClaimDistribute",
+      "slot": "18",
+      "offset": 0,
+      "type": "uint16[3]"
+    },
+    {
+      "label": "accumulativeClaimDistributeGift",
+      "slot": "19",
+      "offset": 0,
+      "type": "uint16[3]"
+    },
+    {
+      "label": "distribution",
+      "slot": "20",
+      "offset": 0,
+      "type": "uint8[22]"
+    },
+    {
+      "label": "autoSellPeriods",
+      "slot": "21",
+      "offset": 0,
+      "type": "uint24[4]"
+    }
+  ]
+}

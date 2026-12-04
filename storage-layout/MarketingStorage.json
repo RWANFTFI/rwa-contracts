@@ -1,0 +1,68 @@
+[
+  {
+    "label": "identity",
+    "slot": "0",
+    "offset": 0,
+    "type": "struct LibTypes.UserId"
+  },
+  {
+    "label": "users",
+    "slot": "2",
+    "offset": 0,
+    "type": "mapping(uint64 => struct LibTypes.User)"
+  },
+  {
+    "label": "freezes",
+    "slot": "3",
+    "offset": 0,
+    "type": "mapping(uint64 => struct LibTypes.Freeze[])"
+  },
+  {
+    "label": "lastResolvedFreezes",
+    "slot": "4",
+    "offset": 0,
+    "type": "mapping(uint64 => uint256)"
+  },
+  {
+    "label": "devBalance",
+    "slot": "5",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "tokenReserveBalance",
+    "slot": "6",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "priceImpactBalance",
+    "slot": "7",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "priceImpactStart",
+    "slot": "8",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "txFee",
+    "slot": "9",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "nextId",
+    "slot": "10",
+    "offset": 0,
+    "type": "uint64"
+  },
+  {
+    "label": "holder",
+    "slot": "10",
+    "offset": 8,
+    "type": "address"
+  }
+]

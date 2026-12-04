@@ -1,0 +1,209 @@
+{
+  "description": "Raffle control example",
+  "generator": "scripts/raffle/giftRaffleVector.ts",
+  "merkle": {
+    "tree": "@openzeppelin/merkle-tree StandardMerkleTree",
+    "leafTypes": [
+      "uint256",
+      "uint256",
+      "address"
+    ],
+    "leaf": "keccak256(bytes.concat(keccak256(abi.encode(campaignId, index, account))))"
+  },
+  "campaignId": "1",
+  "rules": {
+    "json": "{\"version\":1,\"campaignId\":1,\"title\":\"Розыгрыш ваучеров — контрольный пример\",\"prizeType\":\"VOUCHER\",\"mode\":\"random\",\"places\":3,\"entryDeadline\":1798761600,\"claimPeriodDays\":7,\"conditions\":[{\"type\":\"structure\",\"scope\":\"first_line\"},{\"type\":\"telegram\",\"channel\":\"@example_channel\"}],\"prizes\":[{\"place\":1,\"voucherUsdt\":\"55\"},{\"place\":2,\"voucherUsdt\":\"25\"},{\"place\":3,\"voucherUsdt\":\"10\"}]}",
+    "hash": "0xd7b69a31d90af18b6af911bd873d664c707e945eed0f19a7ee04c915180aaca1",
+    "hashOf": "keccak256 of the UTF-8 bytes of json"
+  },
+  "participants": [
+    {
+      "index": 0,
+      "account": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "leafHash": "0xd400eff79ad6939c8c250e1dae95d0cea4aa9a2294ea0dab7bd19f6fa1d9bb2b",
+      "proof": [
+        "0xc732d376e14574d126ea4b17a7e787b8e1873f363c467251c1750ff96e2f1fd3",
+        "0x76c652486646bd4bba9c1b38078fe4a224ed0539de131e44a3db7b85a2deb9c1",
+        "0x28e7435e4dc3600efacb64dc28e4b2ca50badf839bc095176d609406565efaa7"
+      ]
+    },
+    {
+      "index": 1,
+      "account": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "leafHash": "0x84511a08576ce0ed8d8fafdc28c30acabfa513f54febf2683a1f08bca06c3b61",
+      "proof": [
+        "0x7e440ce04862eba3472854e133cd197e85ec03c4429d42cc586c1e13756f9ab7",
+        "0x74a01279e38c297a7048769270396a0c552d60601962c5b7cd3fee8d50f6be56",
+        "0x28e7435e4dc3600efacb64dc28e4b2ca50badf839bc095176d609406565efaa7"
+      ]
+    },
+    {
+      "index": 2,
+      "account": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "leafHash": "0xd992b6fc1bed831176427381d18dc2a215d48d164d448e524cf2f9c064be9fc0",
+      "proof": [
+        "0xcb2d8d1e9d85782a330ec42517f7e19f58769a2cd09e89acd6818d68a3fc66e9",
+        "0xe8d41984c8555501c3b60eb52656e088b55bd5ed906025d86a589438063b50a5"
+      ]
+    },
+    {
+      "index": 3,
+      "account": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+      "leafHash": "0x19ae874edf0691722933bdba50e3ed2d2a38fc711fb7c8b5090f6ba05ee1dcd6",
+      "proof": [
+        "0x47bb2b049d2a9f2206036fb274bb2f2d9d41766653e26d11116b3a50bb898862",
+        "0xd992b6fc1bed831176427381d18dc2a215d48d164d448e524cf2f9c064be9fc0",
+        "0xe8d41984c8555501c3b60eb52656e088b55bd5ed906025d86a589438063b50a5"
+      ]
+    },
+    {
+      "index": 4,
+      "account": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+      "leafHash": "0x7e440ce04862eba3472854e133cd197e85ec03c4429d42cc586c1e13756f9ab7",
+      "proof": [
+        "0x84511a08576ce0ed8d8fafdc28c30acabfa513f54febf2683a1f08bca06c3b61",
+        "0x74a01279e38c297a7048769270396a0c552d60601962c5b7cd3fee8d50f6be56",
+        "0x28e7435e4dc3600efacb64dc28e4b2ca50badf839bc095176d609406565efaa7"
+      ]
+    },
+    {
+      "index": 5,
+      "account": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+      "leafHash": "0x47bb2b049d2a9f2206036fb274bb2f2d9d41766653e26d11116b3a50bb898862",
+      "proof": [
+        "0x19ae874edf0691722933bdba50e3ed2d2a38fc711fb7c8b5090f6ba05ee1dcd6",
+        "0xd992b6fc1bed831176427381d18dc2a215d48d164d448e524cf2f9c064be9fc0",
+        "0xe8d41984c8555501c3b60eb52656e088b55bd5ed906025d86a589438063b50a5"
+      ]
+    },
+    {
+      "index": 6,
+      "account": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+      "leafHash": "0xc732d376e14574d126ea4b17a7e787b8e1873f363c467251c1750ff96e2f1fd3",
+      "proof": [
+        "0xd400eff79ad6939c8c250e1dae95d0cea4aa9a2294ea0dab7bd19f6fa1d9bb2b",
+        "0x76c652486646bd4bba9c1b38078fe4a224ed0539de131e44a3db7b85a2deb9c1",
+        "0x28e7435e4dc3600efacb64dc28e4b2ca50badf839bc095176d609406565efaa7"
+      ]
+    }
+  ],
+  "root": "0x5dc600ef6f936616f6fdf1873b77681ebcce64380d031149e366eacf8167b773",
+  "seed": {
+    "hex": "0xd1608864e4e25d547361c3ace73d6258f160818f8adfccf0de3aaab093bcb994",
+    "decimal": "94703944029723553780667320960672984372109252339605037236041442778135289182612",
+    "from": "keccak256(\"gift-raffle-vector-seed-3\")"
+  },
+  "formula": "pick k: j = k + uint256(keccak256(abi.encode(seed, k))) % (n - k); pick = a[j]; a[j] = a[k]",
+  "places": 3,
+  "prizes": [
+    {
+      "place": 1,
+      "voucherValue": "55000000000000000000"
+    },
+    {
+      "place": 2,
+      "voucherValue": "25000000000000000000"
+    },
+    {
+      "place": 3,
+      "voucherValue": "10000000000000000000"
+    }
+  ],
+  "picks": [
+    1,
+    6,
+    5,
+    4,
+    0,
+    3,
+    2
+  ],
+  "winners": [
+    {
+      "place": 1,
+      "index": 1,
+      "account": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+    },
+    {
+      "place": 2,
+      "index": 6,
+      "account": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955"
+    },
+    {
+      "place": 3,
+      "index": 5,
+      "account": "0x976EA74026E726554dB657fA54763abd0C3a0aa9"
+    }
+  ],
+  "backups": [
+    {
+      "queue": 1,
+      "index": 4,
+      "account": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc"
+    },
+    {
+      "queue": 2,
+      "index": 0,
+      "account": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    {
+      "queue": 3,
+      "index": 3,
+      "account": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65"
+    },
+    {
+      "queue": 4,
+      "index": 2,
+      "account": "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+    }
+  ],
+  "replacements": [
+    {
+      "place": 2,
+      "reason": "CONDITIONS",
+      "oldIndex": 6,
+      "newIndex": 4,
+      "prize": {
+        "place": 2,
+        "voucherValue": "25000000000000000000"
+      }
+    },
+    {
+      "place": 1,
+      "reason": "EXPIRED",
+      "oldIndex": 1,
+      "newIndex": 0,
+      "prize": {
+        "place": 1,
+        "voucherValue": "55000000000000000000"
+      }
+    }
+  ],
+  "guaranteedCase": {
+    "participants": 3,
+    "places": 5,
+    "picks": [
+      2,
+      0,
+      1
+    ],
+    "winners": [
+      {
+        "place": 1,
+        "index": 2
+      },
+      {
+        "place": 2,
+        "index": 0
+      },
+      {
+        "place": 3,
+        "index": 1
+      }
+    ],
+    "returnedPlaces": [
+      4,
+      5
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "label": "expiresAt",
+    "slot": "0",
+    "offset": 0,
+    "type": "mapping(uint64 => uint64)"
+  },
+  {
+    "label": "autoRenew",
+    "slot": "1",
+    "offset": 0,
+    "type": "mapping(uint64 => bool)"
+  },
+  {
+    "label": "legacyRegularDeadline",
+    "slot": "2",
+    "offset": 0,
+    "type": "uint64"
+  },
+  {
+    "label": "legacyGiftDeadline",
+    "slot": "2",
+    "offset": 8,
+    "type": "uint64"
+  }
+]

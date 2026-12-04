@@ -1,0 +1,37 @@
+{
+  "struct": "LibTypes.Tree",
+  "numberOfBytes": "64",
+  "inArray": false,
+  "members": [
+    {
+      "label": "up",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint64"
+    },
+    {
+      "label": "left",
+      "slot": "0",
+      "offset": 8,
+      "type": "uint64"
+    },
+    {
+      "label": "right",
+      "slot": "0",
+      "offset": 16,
+      "type": "uint64"
+    },
+    {
+      "label": "sponsor",
+      "slot": "0",
+      "offset": 24,
+      "type": "uint64"
+    },
+    {
+      "label": "active",
+      "slot": "1",
+      "offset": 0,
+      "type": "bool"
+    }
+  ]
+}

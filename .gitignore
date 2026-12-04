@@ -1,0 +1,14 @@
+node_modules
+.env
+
+# Hardhat
+/cache
+/artifacts
+
+# TypeChain
+/typechain
+/typechain-types
+
+# solidity-coverage
+/coverage
+/coverage.json

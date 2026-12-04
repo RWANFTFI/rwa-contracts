@@ -1,0 +1,31 @@
+{
+  "struct": "LibDaStorage.Slot",
+  "numberOfBytes": "32",
+  "inArray": false,
+  "members": [
+    {
+      "label": "rate",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint96"
+    },
+    {
+      "label": "acc",
+      "slot": "0",
+      "offset": 12,
+      "type": "uint96"
+    },
+    {
+      "label": "next",
+      "slot": "0",
+      "offset": 24,
+      "type": "uint32"
+    },
+    {
+      "label": "pendingUntil",
+      "slot": "0",
+      "offset": 28,
+      "type": "uint32"
+    }
+  ]
+}

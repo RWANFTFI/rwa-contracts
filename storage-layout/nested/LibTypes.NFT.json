@@ -1,0 +1,73 @@
+{
+  "struct": "LibTypes.NFT",
+  "numberOfBytes": "160",
+  "inArray": true,
+  "members": [
+    {
+      "label": "price",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "limit",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "supply",
+      "slot": "2",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "unlocksAfter",
+      "slot": "3",
+      "offset": 0,
+      "type": "uint64"
+    },
+    {
+      "label": "autoBuys",
+      "slot": "3",
+      "offset": 8,
+      "type": "uint32"
+    },
+    {
+      "label": "earnLevels",
+      "slot": "3",
+      "offset": 12,
+      "type": "uint32"
+    },
+    {
+      "label": "farmingTime",
+      "slot": "3",
+      "offset": 16,
+      "type": "uint32"
+    },
+    {
+      "label": "miningTime",
+      "slot": "3",
+      "offset": 20,
+      "type": "uint32"
+    },
+    {
+      "label": "level",
+      "slot": "3",
+      "offset": 24,
+      "type": "uint32"
+    },
+    {
+      "label": "isDisabled",
+      "slot": "3",
+      "offset": 28,
+      "type": "bool"
+    },
+    {
+      "label": "periods",
+      "slot": "4",
+      "offset": 0,
+      "type": "uint32[]"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "struct": "LibRaffleStorage.Config",
+  "numberOfBytes": "64",
+  "inArray": false,
+  "members": [
+    {
+      "label": "vrfWrapper",
+      "slot": "0",
+      "offset": 0,
+      "type": "address"
+    },
+    {
+      "label": "callbackGasLimit",
+      "slot": "0",
+      "offset": 20,
+      "type": "uint32"
+    },
+    {
+      "label": "requestConfirmations",
+      "slot": "0",
+      "offset": 24,
+      "type": "uint16"
+    },
+    {
+      "label": "claimPeriod",
+      "slot": "0",
+      "offset": 26,
+      "type": "uint32"
+    },
+    {
+      "label": "commitGrace",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint32"
+    },
+    {
+      "label": "vrfTimeout",
+      "slot": "1",
+      "offset": 4,
+      "type": "uint32"
+    },
+    {
+      "label": "maxPrizes",
+      "slot": "1",
+      "offset": 8,
+      "type": "uint16"
+    },
+    {
+      "label": "maxActive",
+      "slot": "1",
+      "offset": 10,
+      "type": "uint16"
+    }
+  ]
+}

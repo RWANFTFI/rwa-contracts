@@ -1,0 +1,19 @@
+{
+  "struct": "LibDiamond.FacetAddressAndPosition",
+  "numberOfBytes": "32",
+  "inArray": false,
+  "members": [
+    {
+      "label": "facetAddress",
+      "slot": "0",
+      "offset": 0,
+      "type": "address"
+    },
+    {
+      "label": "functionSelectorPosition",
+      "slot": "0",
+      "offset": 20,
+      "type": "uint96"
+    }
+  ]
+}

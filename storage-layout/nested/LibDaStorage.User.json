@@ -1,0 +1,127 @@
+{
+  "struct": "LibDaStorage.User",
+  "numberOfBytes": "192",
+  "inArray": false,
+  "members": [
+    {
+      "label": "limit",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "bought",
+      "slot": "0",
+      "offset": 16,
+      "type": "uint128"
+    },
+    {
+      "label": "step",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "promoOpened",
+      "slot": "1",
+      "offset": 16,
+      "type": "uint128"
+    },
+    {
+      "label": "promoStep",
+      "slot": "2",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "budget",
+      "slot": "2",
+      "offset": 16,
+      "type": "uint128"
+    },
+    {
+      "label": "f",
+      "slot": "3",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "q",
+      "slot": "3",
+      "offset": 16,
+      "type": "uint128"
+    },
+    {
+      "label": "r",
+      "slot": "4",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "day0",
+      "slot": "4",
+      "offset": 16,
+      "type": "uint32"
+    },
+    {
+      "label": "promoDay",
+      "slot": "4",
+      "offset": 20,
+      "type": "uint32"
+    },
+    {
+      "label": "coveredDay",
+      "slot": "4",
+      "offset": 24,
+      "type": "uint32"
+    },
+    {
+      "label": "s",
+      "slot": "4",
+      "offset": 28,
+      "type": "uint32"
+    },
+    {
+      "label": "e",
+      "slot": "5",
+      "offset": 0,
+      "type": "uint32"
+    },
+    {
+      "label": "from",
+      "slot": "5",
+      "offset": 4,
+      "type": "uint32"
+    },
+    {
+      "label": "slot",
+      "slot": "5",
+      "offset": 8,
+      "type": "uint8"
+    },
+    {
+      "label": "hasSlot",
+      "slot": "5",
+      "offset": 9,
+      "type": "bool"
+    },
+    {
+      "label": "subOn",
+      "slot": "5",
+      "offset": 10,
+      "type": "bool"
+    },
+    {
+      "label": "promoClaimed",
+      "slot": "5",
+      "offset": 11,
+      "type": "bool"
+    },
+    {
+      "label": "started",
+      "slot": "5",
+      "offset": 12,
+      "type": "bool"
+    }
+  ]
+}

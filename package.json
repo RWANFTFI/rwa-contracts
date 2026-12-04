@@ -1,0 +1,26 @@
+{
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.3.0",
+    "@openzeppelin/contracts-upgradeable": "^5.3.0",
+    "@openzeppelin/upgrades-core": "^1.43.0",
+    "@safe-global/api-kit": "^4.0.1",
+    "@typechain/ethers-v6": "^0.5.1",
+    "@typechain/hardhat": "^9.1.0",
+    "abdk-libraries-solidity": "^3.2.0",
+    "dotenv": "^16.5.0",
+    "hardhat": "^2.23.0",
+    "hardhat-deploy": "^1.0.4",
+    "solc": "^0.8.28"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/hardhat-upgrades": "^3.9.0",
+    "@typescript-eslint/eslint-plugin": "^8.47.0",
+    "@typescript-eslint/parser": "^8.47.0",
+    "eslint": "^9.39.1",
+    "fs-extra": "^11.3.1",
+    "hardhat-contract-sizer": "^2.10.1",
+    "hardhat-tracer": "^3.2.1"
+  }
+}

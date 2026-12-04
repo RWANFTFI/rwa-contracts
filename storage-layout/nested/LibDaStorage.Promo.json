@@ -1,0 +1,25 @@
+{
+  "struct": "LibDaStorage.Promo",
+  "numberOfBytes": "32",
+  "inArray": true,
+  "members": [
+    {
+      "label": "bonus",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "start",
+      "slot": "0",
+      "offset": 16,
+      "type": "uint64"
+    },
+    {
+      "label": "end",
+      "slot": "0",
+      "offset": 24,
+      "type": "uint64"
+    }
+  ]
+}

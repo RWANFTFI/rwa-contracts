@@ -1,0 +1,61 @@
+{
+  "struct": "LibDaStorage.Batch",
+  "numberOfBytes": "64",
+  "inArray": false,
+  "members": [
+    {
+      "label": "free",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "collateral",
+      "slot": "0",
+      "offset": 16,
+      "type": "uint128"
+    },
+    {
+      "label": "debt",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint128"
+    },
+    {
+      "label": "day0",
+      "slot": "1",
+      "offset": 16,
+      "type": "uint32"
+    },
+    {
+      "label": "deadline",
+      "slot": "1",
+      "offset": 20,
+      "type": "uint32"
+    },
+    {
+      "label": "percent1",
+      "slot": "1",
+      "offset": 24,
+      "type": "uint16"
+    },
+    {
+      "label": "percent2",
+      "slot": "1",
+      "offset": 26,
+      "type": "uint16"
+    },
+    {
+      "label": "percent3",
+      "slot": "1",
+      "offset": 28,
+      "type": "uint16"
+    },
+    {
+      "label": "stagesDone",
+      "slot": "1",
+      "offset": 30,
+      "type": "uint8"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+[
+  {
+    "label": "payment",
+    "slot": "0",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "diamond",
+    "slot": "1",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "node",
+    "slot": "2",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "multiplier",
+    "slot": "3",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "maxCatchUpDays",
+    "slot": "4",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "liquidity",
+    "slot": "5",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "supply",
+    "slot": "6",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "minted",
+    "slot": "7",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "held",
+    "slot": "8",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "reserved",
+    "slot": "9",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "buyOpen",
+    "slot": "10",
+    "offset": 0,
+    "type": "bool"
+  },
+  {
+    "label": "autobuyOpen",
+    "slot": "10",
+    "offset": 1,
+    "type": "bool"
+  },
+  {
+    "label": "slots",
+    "slot": "11",
+    "offset": 0,
+    "type": "mapping(uint256 => struct LibDaStorage.Slot)"
+  },
+  {
+    "label": "delta",
+    "slot": "12",
+    "offset": 0,
+    "type": "mapping(uint256 => mapping(uint256 => int256))"
+  },
+  {
+    "label": "accInc",
+    "slot": "13",
+    "offset": 0,
+    "type": "mapping(uint256 => mapping(uint256 => uint256))"
+  },
+  {
+    "label": "users",
+    "slot": "14",
+    "offset": 0,
+    "type": "mapping(uint64 => struct LibDaStorage.User)"
+  },
+  {
+    "label": "promos",
+    "slot": "15",
+    "offset": 0,
+    "type": "mapping(uint256 => struct LibDaStorage.Promo[])"
+  }
+]

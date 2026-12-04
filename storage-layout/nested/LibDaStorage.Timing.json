@@ -1,0 +1,55 @@
+{
+  "struct": "LibDaStorage.Timing",
+  "numberOfBytes": "32",
+  "inArray": false,
+  "members": [
+    {
+      "label": "day",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint32"
+    },
+    {
+      "label": "window",
+      "slot": "0",
+      "offset": 4,
+      "type": "uint16"
+    },
+    {
+      "label": "stage1",
+      "slot": "0",
+      "offset": 6,
+      "type": "uint16"
+    },
+    {
+      "label": "stage2",
+      "slot": "0",
+      "offset": 8,
+      "type": "uint16"
+    },
+    {
+      "label": "stage3",
+      "slot": "0",
+      "offset": 10,
+      "type": "uint16"
+    },
+    {
+      "label": "stage4",
+      "slot": "0",
+      "offset": 12,
+      "type": "uint16"
+    },
+    {
+      "label": "loanInterval",
+      "slot": "0",
+      "offset": 14,
+      "type": "uint32"
+    },
+    {
+      "label": "loanCutoff",
+      "slot": "0",
+      "offset": 18,
+      "type": "uint16"
+    }
+  ]
+}

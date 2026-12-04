@@ -1,0 +1,14 @@
+[
+  {
+    "label": "checker",
+    "slot": "0",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "purchases",
+    "slot": "1",
+    "offset": 0,
+    "type": "mapping(uint256 => bool)"
+  }
+]

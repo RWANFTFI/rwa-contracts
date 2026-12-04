@@ -1,0 +1,80 @@
+[
+  {
+    "label": "config",
+    "slot": "0",
+    "offset": 0,
+    "type": "struct LibRaffleStorage.Config"
+  },
+  {
+    "label": "paused",
+    "slot": "2",
+    "offset": 0,
+    "type": "bool"
+  },
+  {
+    "label": "pausedAt",
+    "slot": "2",
+    "offset": 1,
+    "type": "uint64"
+  },
+  {
+    "label": "pausedTotal",
+    "slot": "2",
+    "offset": 9,
+    "type": "uint64"
+  },
+  {
+    "label": "lastId",
+    "slot": "3",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "pendingRequests",
+    "slot": "4",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "raffles",
+    "slot": "5",
+    "offset": 0,
+    "type": "mapping(uint256 => struct LibRaffleStorage.Raffle)"
+  },
+  {
+    "label": "places",
+    "slot": "6",
+    "offset": 0,
+    "type": "mapping(uint256 => mapping(uint256 => struct LibRaffleStorage.Place))"
+  },
+  {
+    "label": "perm",
+    "slot": "7",
+    "offset": 0,
+    "type": "mapping(uint256 => mapping(uint256 => uint256))"
+  },
+  {
+    "label": "requestRaffle",
+    "slot": "8",
+    "offset": 0,
+    "type": "mapping(uint256 => uint256)"
+  },
+  {
+    "label": "giftLock",
+    "slot": "9",
+    "offset": 0,
+    "type": "mapping(uint256 => uint256)"
+  },
+  {
+    "label": "voucherLock",
+    "slot": "10",
+    "offset": 0,
+    "type": "mapping(uint256 => uint256)"
+  },
+  {
+    "label": "active",
+    "slot": "11",
+    "offset": 0,
+    "type": "mapping(uint64 => uint256)"
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "struct": "LibTypes.UserId",
+  "numberOfBytes": "64",
+  "inArray": false,
+  "members": [
+    {
+      "label": "userToId",
+      "slot": "0",
+      "offset": 0,
+      "type": "mapping(address => uint64)"
+    },
+    {
+      "label": "idToUser",
+      "slot": "1",
+      "offset": 0,
+      "type": "mapping(uint64 => address)"
+    }
+  ]
+}
