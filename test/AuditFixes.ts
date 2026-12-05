@@ -1,11 +1,13 @@
 import { impersonateAccount, loadFixture, mine, setBalance, time } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
+import { anyValue } from "@nomicfoundation/hardhat-chai-matchers/withArgs";
 import { ethers, upgrades } from "hardhat";
 import { parseEther } from "ethers";
 import { deployFixture } from "./utils/deployFixture";
-import { deployHarness } from "./utils/daLibraries";
+import { deployHarness, deployPoolProxy } from "./utils/daLibraries";
 import { ParameterField } from "./utils/testTypes";
-import { depositSigned, getSelectors, signFinLedgerPassiveWithdraw, signSell } from "./utils/testHelpers";
+import { depositSigned, getSelectors, signAccumulative, signFinLedgerPassiveWithdraw, signSell } from "./utils/testHelpers";
+import { MAINNET_TIMING, contractTiming } from "../scripts/helpers/daTiming";
 
 // The fixes of the internal review before the audit
 describe("Audit fixes", function () {
@@ -229,6 +231,108 @@ describe("Audit fixes", function () {
         sim,
         "NothingToClaim"
       );
+    });
+  });
+  describe("Parameters: the purchase shares with the matching", function () {
+    it("Count the three matching levels rounded up: a set the purchase would overpay is refused, the one below passes and pays", async function () {
+      const f = await loadFixture(fixture);
+      const { parameters, marketing, testing, usdt, users, deployer, txFee } = f;
+      const get = async (field: number) => parameters.getParameter(field, 0);
+      const [total, devs, matching] = [await get(ParameterField.TotalDistributePercent), await get(ParameterField.ToDevsPercent), await get(ParameterField.MatchingPercent)];
+      const sponsor = 250n;
+      expect((sponsor * matching * 3n) % 1000n).not.eq(0n); // a matching share with a fraction
+      // rounded down the shares sum to 1000 exactly, the purchase pays half a per mille more
+      const reserve = 1000n - total - sponsor - devs - (sponsor * matching * 3n) / 1000n;
+      const update = (tokenReserve: bigint) =>
+        parameters.connect(f.daoSigner).applyParameterUpdates([
+          { field: ParameterField.SponsorPercent, index: 0, value: sponsor },
+          { field: ParameterField.TokenReservePercent, index: 0, value: tokenReserve },
+        ]);
+      await expect(update(reserve)).revertedWithCustomError(parameters, "WrongPercentageSum").withArgs(1); // TotalDistributePercent
+      await update(reserve - 1n);
+
+      // a repeat purchase with three uplines over the sponsor goes through
+      const [open1, open2] = [(await parameters.getRegular(1)).unlocksAfter, (await parameters.getRegular(2)).unlocksAfter];
+      await time.setNextBlockTimestamp(open1 > open2 ? open1 : open2);
+      await mine();
+      let upline = deployer;
+      for (const user of users.slice(3, 7)) {
+        await testing.registerUser(user, upline);
+        await testing.setBalance(user, parseEther("1000"), 0);
+        await usdt.mint(await marketing.getAddress(), parseEther("1000"));
+        await marketing.connect(user).buyNFT(1, upline, [], { value: txFee });
+        upline = user;
+      }
+      await expect(marketing.connect(users[6]).upgradeRegular(2, [], { value: txFee })).emit(marketing, "TokenBought");
+    });
+  });
+
+  describe("The root's purchases", function () {
+    it("Leave the sponsor share of the root to the company: no freeze and no lost profit on account 0", async function () {
+      const f = await loadFixture(fixture);
+      const { parameters, marketing, account, testing, usdt, users, deployer, txFee } = f;
+      const root = deployer;
+      expect(await f.view.getSponsor(root)).eq(ethers.ZeroAddress);
+      await time.setNextBlockTimestamp((await parameters.getRegular(4)).unlocksAfter);
+      await mine();
+      await testing.setBalance(root, parseEther("100000"), 0);
+      await usdt.mint(await marketing.getAddress(), parseEther("100000"));
+      // a repeat purchase of the root: nobody to lose the sponsor share
+      await expect(marketing.connect(root).upgradeRegular(4, [], { value: txFee })).not.emit(marketing, "LostProfit");
+
+      // an AutoBuy of the root in a purchase of its partner: nothing frozen on account 0
+      await account.connect(root).toggleAutoBuy({ value: txFee });
+      await testing.setLimit(root, 0);
+      const partner = users[3];
+      await testing.registerUser(partner, root);
+      await testing.setBalance(partner, (await parameters.getRegular(4)).price, 0);
+      const tx = marketing.connect(partner).buyNFT(4, root, [], { value: txFee });
+      await expect(tx).emit(marketing, "TokenBought").withArgs(root.address, anyValue, 4, anyValue, true);
+      await expect(tx).not.emit(marketing, "Frozen");
+    });
+  });
+
+  describe("UpgradeInit_DAv2 checks", function () {
+    async function initWith(f: any, node: string, pool: string) {
+      const cut = await ethers.getContractAt("IDiamondCut", await f.view.getAddress());
+      const data = f.dav2Init.interface.encodeFunctionData("init", [f.deployer.address, await f.dao.getAddress(), ...f.dav2Bounds, node, pool]);
+      return cut.diamondCut([], f.dav2Init, data);
+    }
+
+    async function nodeOf(f: any, diamond: string) {
+      return upgrades.deployProxy(await ethers.getContractFactory("DepositTRv2"), [diamond, await f.usdt.getAddress(), 30, 24 * 60 * 60]);
+    }
+
+    async function poolOf(f: any, diamond: string, node: string) {
+      const pool = await deployPoolProxy();
+      await f.usdt.approve(pool.target, parseEther("1"));
+      await pool.initialize(f.usdt.target, diamond, node, 300, 10, parseEther("1"), contractTiming(MAINNET_TIMING));
+      return pool.getAddress();
+    }
+
+    it("Refuse a pool of another diamond or another node, and a node of another diamond", async function () {
+      const f: any = await loadFixture(fixture);
+      const diamond = await f.view.getAddress();
+      const stranger = f.users[9].address;
+      const node = await (await nodeOf(f, diamond)).getAddress();
+      await expect(initWith(f, node, await poolOf(f, stranger, node))).revertedWith("TokenReserve of another diamond");
+      await expect(initWith(f, node, await poolOf(f, diamond, await f.daNode.getAddress()))).revertedWith("TokenReserve of another diamond");
+      const foreignNode = await (await nodeOf(f, stranger)).getAddress();
+      await expect(initWith(f, foreignNode, await poolOf(f, diamond, foreignNode))).revertedWith("Node of another diamond");
+    });
+  });
+
+  describe("transferAccumulative", function () {
+    it("Refuses a transfer to oneself: it would only restart the burn timer", async function () {
+      const f = await loadFixture(fixture);
+      const { payment, testing, signer, users, deployer, txFee } = f;
+      const user = users[3];
+      await testing.registerUser(user, deployer);
+      await testing.setBalance(user, 0, parseEther("100"));
+      const deadline = BigInt((await time.latest()) + 600);
+      const signature = await signAccumulative(await payment.getAddress(), signer, user.address, user.address, parseEther("10"), deadline);
+      await expect(payment.connect(user).transferAccumulative(user, parseEther("10"), deadline, signature, { value: txFee }))
+        .revertedWithCustomError(payment, "SelfTransfer");
     });
   });
 });

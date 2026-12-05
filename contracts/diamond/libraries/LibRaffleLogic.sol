@@ -215,8 +215,11 @@ library LibRaffleLogic {
             _cancel(s, id, r, LibTypes.RaffleEndReason.COMMIT_TIMEOUT);
         } else if (r.status == R.Status.COMMITTED) {
             if (now_ <= r.committedEff + r.vrfTimeout) revert LibErrors.RaffleTooEarly();
-            delete s.requestRaffle[r.requestId];
-            s.pendingRequests--;
+            // an answer without a number took the request off already and left the raffle committed
+            if (s.requestRaffle[r.requestId] == id) {
+                delete s.requestRaffle[r.requestId];
+                s.pendingRequests--;
+            }
             _cancel(s, id, r, LibTypes.RaffleEndReason.VRF_TIMEOUT);
         } else revert LibErrors.RaffleWrongStatus();
     }
@@ -468,6 +471,7 @@ library LibRaffleLogic {
             c.commitGrace == 0 ||
             c.vrfTimeout == 0 ||
             c.maxPrizes == 0 ||
+            c.maxPrizes > LibConstants.RAFFLE_MAX_PRIZES ||
             c.maxActive == 0
         ) revert LibErrors.RaffleWrongConfig();
         // a pending request is answered by the wrapper it was sent to, so the wrapper changes only with none pending

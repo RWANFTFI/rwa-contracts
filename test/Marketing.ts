@@ -492,7 +492,7 @@ describe("Marketing", function () {
     expect(balanceBefore - (await f.view.getUser(da)).balance).eq(step);
     await resync(da);
     await invariant("DA purchase");
-    await pool.connect(da).sell((await pool.balanceOf(da)) / 2n, { value: f.txFee });
+    await pool.connect(da).sell((await pool.balanceOf(da)) / 2n, 0, { value: f.txFee });
     expect((await f.view.getUser(da)).balance).gt(balanceBefore - step);
     await resync(da);
     await invariant("DA sale");

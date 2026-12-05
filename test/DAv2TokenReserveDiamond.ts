@@ -1,10 +1,10 @@
-import { impersonateAccount, loadFixture, mine, setBalance, time } from "@nomicfoundation/hardhat-toolbox/network-helpers";
+import { impersonateAccount, loadFixture, mine, setBalance, takeSnapshot, time } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
 import { anyValue } from "@nomicfoundation/hardhat-chai-matchers/withArgs";
 import { ethers, upgrades } from "hardhat";
 import { parseEther } from "ethers";
 import { deployFixture } from "./utils/deployFixture";
-import { NodeSource } from "./utils/testTypes";
+import { NodeSource, ParameterField } from "./utils/testTypes";
 import { splitSale } from "../scripts/sim/dav2/model";
 import { deployPoolProxy } from "./utils/daLibraries";
 import { MAINNET_TIMING, contractTiming } from "../scripts/helpers/daTiming";
@@ -199,7 +199,7 @@ describe("DA v2: TokenReserve with the diamond", function () {
     const want = splitSale(value, parseEther("0.3"), 100);
     const balance = (await view.getUser(user)).balance;
 
-    const tx = await pool.connect(user).sell(amount, { value: txFee });
+    const tx = await pool.connect(user).sell(amount, 0, { value: txFee });
     await expect(tx).emit(pool, "Sold").withArgs(await view.getUserIdByAddress(user), amount, value, want.payout);
     await expect(tx).changeTokenBalances(usdt, [pool, daNode], [-want.payout, want.toNode]);
     // counted by the node, as the pool's
@@ -237,7 +237,7 @@ describe("DA v2: TokenReserve with the diamond", function () {
     const value = (amount * (await pool.price())) / E18;
     const want = splitSale(value, rest, 100);
     expect(want.toNode).gt(0);
-    const tx = await pool.connect(user).sell(amount, { value: txFee });
+    const tx = await pool.connect(user).sell(amount, 0, { value: txFee });
     await expect(tx).changeTokenBalances(usdt, [pool, daNode], [-want.payout, want.toNode]);
     await expect(tx).emit(daNode, "Deposited").withArgs(NodeSource.SALE_OVER_LIMIT, await pool.getAddress(), want.toNode, anyValue);
     expect((await view.getUser(user)).balance).eq(balance + want.toBalance);
@@ -328,7 +328,7 @@ describe("DA v2: TokenReserve with the diamond", function () {
     const value = (half * (await pool.price())) / E18;
     const want = splitSale(value, (await view.getUser(seller)).limit, 100, 200);
     expect(want.payout).eq((value * 800n) / 1000n);
-    const sale = await pool.connect(seller).sell(half, { value: txFee });
+    const sale = await pool.connect(seller).sell(half, 0, { value: txFee });
     await expect(sale).emit(pool, "Sold").withArgs(first.id, half, value, want.payout);
     await expect(sale).changeTokenBalances(usdt, [pool, daNode], [-want.payout, want.toNode]);
 
@@ -420,7 +420,7 @@ describe("DA v2: TokenReserve with the diamond", function () {
     await expect(pool.connect(user).loan(0, da - collateral + 1n, { value: txFee })).revertedWithCustomError(pool, "AboveBalance");
     await expect(pool.connect(user).loan(1, 1, { value: txFee })).revertedWithCustomError(pool, "AboveBalance");
     // not on the pledged DA either: they are on the pool address
-    await expect(pool.connect(user).sell(da - collateral + 1n, { value: txFee })).revertedWithCustomError(pool, "AboveBalance");
+    await expect(pool.connect(user).sell(da - collateral + 1n, 0, { value: txFee })).revertedWithCustomError(pool, "AboveBalance");
 
     // the fee is taken at the issue: a DAO change of it does not touch the loan out
     await parameters.connect(dao).applyParameterUpdates([{ field: 10, index: 0n, value: 250n }]); // LibTypes.ParameterField.LoanFee
@@ -533,7 +533,7 @@ describe("DA v2: TokenReserve with the diamond", function () {
     expect(await pool.batchCount(id)).eq(1);
 
     // the sale does not start the new limit: it works at any slot lag
-    await pool.connect(sponsor).sell((await pool.balanceOf(sponsor)) / 2n, { value: txFee });
+    await pool.connect(sponsor).sell((await pool.balanceOf(sponsor)) / 2n, 0, { value: txFee });
     expect(await pool.limitPending(id)).eq(true);
     // nor does taking money out of the budget: the new limit would buy its first day from it
     const w = await pool.connect(sponsor).withdraw(parseEther("1"), { value: txFee });
@@ -570,9 +570,9 @@ describe("DA v2: TokenReserve with the diamond", function () {
     // the collateral comes back to the new wallet, which sells everything
     await pool.connect(fresh).repay(0, (await pool.batchOf(id, 0)).debt, { value: txFee });
     expect(await pool.balanceOf(fresh)).eq(da);
-    await pool.connect(fresh).sell(da, { value: txFee });
+    await pool.connect(fresh).sell(da, 0, { value: txFee });
     expect(await pool.balanceOf(fresh)).eq(0);
-    await expect(pool.connect(user).sell(1, { value: txFee })).revertedWithCustomError(pool, "UnknownUser");
+    await expect(pool.connect(user).sell(1, 0, { value: txFee })).revertedWithCustomError(pool, "UnknownUser");
   });
 
   it("Levels: manual from 3, autobuy from 4; unknown users", async function () {
@@ -622,5 +622,174 @@ describe("DA v2: TokenReserve with the diamond", function () {
 
     await expect(pool.connect(users[3]).transfer(users[4], 1)).revertedWithCustomError(pool, "NonTransferable");
     await expect(pool.connect(users[3]).transferFrom(users[3], users[4], 1)).revertedWithCustomError(pool, "NonTransferable");
+  });
+  it("Initialization takes at least one catch-up day", async function () {
+    const { usdt, diamond, daNode } = await loadFixture(poolFixture);
+    const other = await deployPoolProxy();
+    await expect(other.initialize(usdt, diamond, daNode, 300, 0, parseEther("1"), contractTiming(MAINNET_TIMING)))
+      .revertedWithCustomError(other, "OutOfRange")
+      .withArgs(0, 1, ethers.MaxUint256);
+  });
+
+  it("The node pours nothing while the predeposit DA are the only DA: before the first purchase and after the last sale", async function () {
+    const f = await open();
+    const { pool, usdt, daNode, users, service, holder, txFee } = f;
+    await usdt.mint(holder, parseEther("100"));
+    await usdt.connect(holder).approve(daNode, parseEther("100"));
+    await daNode.connect(holder).deposit(parseEther("100"), NodeSource.HOLDER);
+    await expect(daNode.connect(service).pour()).revertedWithCustomError(pool, "NoHolders");
+    await expect(daNode.connect(holder).pourByHolder(parseEther("10"))).revertedWithCustomError(pool, "NoHolders");
+
+    const user = users[3];
+    const { nftPrice } = await holderOf(f, user, 4);
+    await pool.connect(user).buy((nftPrice * 3n) / 90n, false, { value: txFee });
+    await expect(daNode.connect(holder).pourByHolder(parseEther("1"))).emit(pool, "LiquidityAdded").withArgs(parseEther("1"));
+
+    // every DA of the users sold: the predeposit DA alone again
+    await pool.connect(user).sell(await pool.balanceOf(user), 0, { value: txFee });
+    expect(await pool.supply()).eq(parseEther("1"));
+    await expect(daNode.connect(holder).pourByHolder(parseEther("1"))).revertedWithCustomError(pool, "NoHolders");
+  });
+
+  it("A sale with a minimum to the balance: a lower income limit reverts it with nothing changed, the minimum seen passes, 0 is no minimum", async function () {
+    const f = await open();
+    const { pool, view, testing, daNode, users, txFee } = f;
+    const user = users[3];
+    const { id, nftPrice } = await holderOf(f, user, 4);
+    await pool.connect(user).buy((nftPrice * 3n) / 90n, false, { value: txFee });
+    const amount = await pool.balanceOf(user);
+    const half = amount / 2n;
+    await testing.setLimit(user, parseEther("0.3"));
+    const value = (half * (await pool.price())) / E18;
+    const seen = splitSale(value, parseEther("0.3"), 100);
+    expect(seen.toNode).gt(0n);
+
+    // the income limit drops between the screen and the sale: the minimum stops the sale
+    await testing.setLimit(user, parseEther("0.2"));
+    const lower = splitSale(value, parseEther("0.2"), 100);
+    await expect(pool.connect(user).sell(half, seen.toBalance, { value: txFee }))
+      .revertedWithCustomError(pool, "ToBalanceBelowMin")
+      .withArgs(lower.toBalance, seen.toBalance);
+    expect(await pool.balanceOf(user)).eq(amount);
+    expect((await view.getUser(user)).limit).eq(parseEther("0.2"));
+
+    // the limit as it was: the minimum seen passes
+    await testing.setLimit(user, parseEther("0.3"));
+    await expect(pool.connect(user).sell(half, seen.toBalance, { value: txFee })).emit(pool, "Sold").withArgs(id, half, value, seen.payout);
+
+    // no minimum: the part over the limit goes to the node as before
+    const rest = await pool.balanceOf(user);
+    const value2 = (rest * (await pool.price())) / E18;
+    const want = splitSale(value2, (await view.getUser(user)).limit, 100);
+    const tx = await pool.connect(user).sell(rest, 0, { value: txFee });
+    await expect(tx).emit(daNode, "Deposited").withArgs(NodeSource.SALE_OVER_LIMIT, await pool.getAddress(), want.toNode, anyValue);
+  });
+
+  it("A sale minimum counts the manual sale only, not the stage the same transaction runs first", async function () {
+    const f = await open();
+    const { pool, users, txFee } = f;
+    const user = users[3];
+    const { id, nftPrice } = await holderOf(f, user, 4);
+    await pool.connect(user).buy((nftPrice * 3n) / 90n, false, { value: txFee });
+    const b = await pool.batchOf(id, 0);
+    await time.increaseTo((b.day0 + 210n) * BigInt(DAY) + 60n); // stage 1 of the batch is due
+    const part = (await pool.balanceOf(user)) / 4n;
+
+    // what the sale pays: a dry run, then back
+    const snapshot = await takeSnapshot();
+    const receipt = (await (await pool.connect(user).sell(part, 0, { value: txFee })).wait())!;
+    const logs = receipt.logs.filter((l: any) => l.address === pool.target).map((l: any) => pool.interface.parseLog(l)!);
+    const stage = logs.find((e: any) => e.name === "AutoSale")!;
+    const sold = logs.find((e: any) => e.name === "Sold")!;
+    expect(stage.args.payout).gt(0n);
+    const manual = sold.args.payout; // the income limit covers it all
+    await snapshot.restore();
+
+    await expect(pool.connect(user).sell(part, manual + 1n, { value: txFee }))
+      .revertedWithCustomError(pool, "ToBalanceBelowMin")
+      .withArgs(manual, manual + 1n);
+    const tx = pool.connect(user).sell(part, manual, { value: txFee });
+    await expect(tx).emit(pool, "AutoSale");
+    await expect(tx).emit(pool, "Sold").withArgs(id, part, anyValue, manual);
+  });
+
+  it("A banned account takes no action in the pool; its slot still buys; the unban gives the actions back", async function () {
+    const f = await open();
+    const { pool, view, daoFacet, users, service, txFee } = f;
+    const user = users[3];
+    const { id, nftPrice } = await holderOf(f, user, 4);
+    const step = (nftPrice * 3n) / 90n;
+    await pool.connect(user).enable(step * 5n, { value: txFee });
+    const dao = await daoSigner(f);
+    await daoFacet.connect(dao).setBanStatus(user, true);
+    expect(await view.getUserIdAndBan(user)).deep.eq([id, true]);
+    expect(await view.getUserIdAndBan(users[9])).deep.eq([0n, false]);
+
+    const calls = [
+      () => pool.connect(user).buy(1, false, { value: txFee }),
+      () => pool.connect(user).enable(1, { value: txFee }),
+      () => pool.connect(user).topUp(1, { value: txFee }),
+      () => pool.connect(user).withdraw(1, { value: txFee }),
+      () => pool.connect(user).cancel({ value: txFee }),
+      () => pool.connect(user).claimPromo({ value: txFee }),
+      () => pool.connect(user).refreshLimit({ value: txFee }),
+      () => pool.connect(user).claim({ value: txFee }),
+      () => pool.connect(user).sell(1, 0, { value: txFee }),
+      () => pool.connect(user).loan(0, 1, { value: txFee }),
+      () => pool.connect(user).repay(0, 1, { value: txFee }),
+    ];
+    for (const call of calls) await expect(call()).revertedWithCustomError(pool, "UserBanned");
+
+    // the slot buys the scheduled day of the banned subscriber, as of everybody
+    const slot = (await pool.userView(id)).slot;
+    const day0 = (await pool.batchOf(id, 0)).day0;
+    await time.increaseTo((day0 + 1n) * BigInt(DAY) + slot * BigInt(SLOT));
+    await pool.connect(service).tick(slot);
+    expect(await pool.unclaimedOf(user)).gt(0n);
+
+    await daoFacet.connect(dao).setBanStatus(user, false);
+    await pool.connect(user).cancel({ value: txFee });
+    expect((await pool.userView(id)).budget).eq(0n);
+  });
+
+  it("An expired NFT moved below the autobuy level stops the autobuy, the budget stays for cancel; a raised minimum stops nobody", async function () {
+    const f = await open();
+    const { pool, marketing, parameters, testing, view, users, txFee } = f;
+    const dao = await daoSigner(f);
+    expect(await parameters.getParameter(ParameterField.AutoMinLevel, 0)).eq(4n);
+
+    // level 5 down to 3, below the minimum
+    const a = users[3];
+    const ua = await holderOf(f, a, 5);
+    await pool.connect(a).enable(parseEther("300"), { value: txFee });
+    const budget = (await pool.userView(ua.id)).budget;
+    await testing.setExpiry(a, await time.latest());
+    const down = await marketing.connect(a).upgradeRegular(3, [], { value: txFee });
+    await expect(down).emit(pool, "BudgetChanged").withArgs(ua.id, budget, false);
+    await expect(down).emit(pool, "NewCycle");
+    await expect(down).not.emit(pool, "Bought");
+    const v = await pool.userView(ua.id);
+    expect([v.subOn, v.budget, v.bought]).deep.eq([false, budget, 0n]);
+    await expect(pool.connect(a).topUp(parseEther("1"), { value: txFee })).revertedWithCustomError(pool, "LevelTooLow");
+    const balance = (await view.getUser(a)).balance;
+    await pool.connect(a).cancel({ value: txFee });
+    expect((await view.getUser(a)).balance).eq(balance + budget);
+
+    // level 6 down to 5, still at the minimum: the autobuy goes on
+    const b = users[4];
+    const ub = await holderOf(f, b, 6);
+    await pool.connect(b).enable(parseEther("300"), { value: txFee });
+    await testing.setExpiry(b, await time.latest());
+    await expect(marketing.connect(b).upgradeRegular(5, [], { value: txFee })).emit(pool, "Bought");
+    expect((await pool.userView(ub.id)).subOn).eq(true);
+
+    // DAO raises the minimum over the level: a rebuy of the same level keeps the autobuy
+    const c = users[5];
+    const uc = await holderOf(f, c, 4);
+    await pool.connect(c).enable(parseEther("300"), { value: txFee });
+    await parameters.connect(dao).applyParameterUpdates([{ field: ParameterField.AutoMinLevel, index: 0, value: 7 }]);
+    await testing.setExpiry(c, await time.latest());
+    await expect(marketing.connect(c).reBuy([], { value: txFee })).emit(pool, "Bought");
+    expect((await pool.userView(uc.id)).subOn).eq(true);
   });
 });

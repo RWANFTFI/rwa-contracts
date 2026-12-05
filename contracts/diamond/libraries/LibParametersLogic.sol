@@ -342,6 +342,8 @@ library LibParametersLogic {
         if (treeDistributed != totalDistributePercent)
             revert LibErrors.WrongPercentageSum(LibTypes.PercentageError.TreeDistributePercent);
 
+        // the three matching levels are counted rounded up: a purchase pays each of them its share of the sponsor's
+        // bonus, and a share rounded down here would let the sum of a purchase pass its price
         uint256 matchingPercent = ps.get(LibTypes.ParameterField.MatchingPercent);
         uint256 sponsorPercentFirst = ps.get(LibTypes.ParameterField.SponsorPercentFirst);
         uint256 sponsorPercent = ps.get(LibTypes.ParameterField.SponsorPercent);
@@ -349,13 +351,13 @@ library LibParametersLogic {
             sponsorPercentFirst +
             ps.get(LibTypes.ParameterField.TokenReservePercentFirst) +
             ps.get(LibTypes.ParameterField.ToDevsPercentFirst) +
-            (sponsorPercentFirst * matchingPercent * 3) /
+            (sponsorPercentFirst * matchingPercent * 3 + LibConstants.DENOMINATOR - 1) /
             LibConstants.DENOMINATOR;
         uint256 totalDistributed = totalDistributePercent +
             sponsorPercent +
             ps.get(LibTypes.ParameterField.TokenReservePercent) +
             ps.get(LibTypes.ParameterField.ToDevsPercent) +
-            (sponsorPercent * matchingPercent * 3) /
+            (sponsorPercent * matchingPercent * 3 + LibConstants.DENOMINATOR - 1) /
             LibConstants.DENOMINATOR;
         if (totalDistributedFirst > LibConstants.DENOMINATOR || totalDistributed > LibConstants.DENOMINATOR)
             revert LibErrors.WrongPercentageSum(LibTypes.PercentageError.TotalDistributePercent);

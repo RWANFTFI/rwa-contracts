@@ -96,4 +96,5 @@ library LibErrors {
     error ChecksPurchasePaid(uint256 purchaseId);
     error AmlCheckerNotSet();
     error RequestAlreadyPaid(uint256 requestId);
+    error SelfTransfer(); // the accumulative balance goes to another account only
 }

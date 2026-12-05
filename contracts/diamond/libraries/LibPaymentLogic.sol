@@ -76,6 +76,8 @@ library LibPaymentLogic {
         uint64 senderId = ms.identity.userToId[msg.sender];
 
         if (ms.identity.userToId[to] == 0) revert LibErrors.UserNotExists();
+        // to oneself it would only restart the burn timer of the accumulative balance
+        if (to == msg.sender) revert LibErrors.SelfTransfer();
         LibTypes.UserTokenInfo memory info = LibResolverLogic.getUserTokenInfo(senderId);
         if (info.typeNft == LibTypes.TypeNFT.GIFT) revert LibErrors.AccessRestricted();
 

@@ -83,8 +83,9 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
 
     /// @notice Initializes the pool; the caller funds the first DA at a price of 1.
     /// @param limitMultiplier Limit, percent of the NFT price, at least MIN_MULTIPLIER; fixed
-    /// @param catchUpDays Max days with purchases one call processes in a slot
-    /// @param predeposit USDT of the caller behind the first DA; these DA stay on this contract
+    /// @param catchUpDays Max days with purchases one call processes in a slot, at least 1; fixed
+    /// @param predeposit USDT of the caller behind the first DA; these DA stay on this contract, and no pour comes in
+    /// while they are the only DA
     /// @param timing_ DA durations, fixed; on BSC mainnet only the mainnet profile passes
     function initialize(
         address usdt,
@@ -96,6 +97,7 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         LibDaStorage.Timing calldata timing_
     ) external initializer {
         if (limitMultiplier < MIN_MULTIPLIER) revert OutOfRange(limitMultiplier, MIN_MULTIPLIER, type(uint256).max);
+        if (catchUpDays == 0) revert OutOfRange(catchUpDays, 1, type(uint256).max);
         if (predeposit == 0) revert ZeroAmount();
         _checkTiming(timing_);
         __ERC20_init("Deflationary Assets", "DA");
@@ -110,6 +112,7 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         d.liquidity = predeposit;
         d.supply = predeposit;
         d.minted = predeposit;
+        d.predeposit = predeposit;
         _mint(address(this), predeposit);
     }
 
@@ -174,10 +177,13 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
     }
 
     /// @inheritdoc ITokenReserveV2
+    /// @dev Before the first purchase, or once every DA but the predeposit is sold or burned, a pour would go to the
+    /// predeposit DA, which are never sold: reverts with NoHolders.
     function addLiquidity(uint256 amount) external {
         LibDaStorage.TokenReserveV2Storage storage d = _d();
         if (msg.sender != d.node) revert OnlyNode();
         if (amount == 0) revert ZeroAmount();
+        if (d.supply <= d.predeposit) revert NoHolders();
         IERC20(d.payment).safeTransferFrom(msg.sender, address(this), amount);
         d.liquidity += amount;
         emit LiquidityAdded(amount);
@@ -337,12 +343,15 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
 
     /// @notice Sells free DA at the current price less the sale fee, the oldest batch first, after the due stages.
     /// @dev The diamond charges the income limit and credits the covered part; the rest goes to the node.
-    function sell(uint256 amount) external payable payFee {
+    /// @param minToBalance Least USDT of this sale to reach the diamond balance, or the sale reverts; 0 for no minimum.
+    /// The payouts of the stages run first in the same transaction do not count
+    function sell(uint256 amount, uint256 minToBalance) external payable payFee {
         uint64 id = _sender();
         _runBatches(id, true);
         (uint256 value, uint256 payout) = LibDaBatch.sell(_d(), id, amount, _param(LibTypes.ParameterField.SellFee, 0));
         _burn(_accountOf(id), amount);
-        _salePayout(id, value, payout);
+        uint256 toBalance = _salePayout(id, value, payout);
+        if (toBalance < minToBalance) revert ToBalanceBelowMin(toBalance, minToBalance);
         emit Sold(id, amount, value, payout);
     }
 
@@ -399,6 +408,11 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         return IViewFacet(_d().diamond).getUserIdByAddress(account);
     }
 
+    /// @dev User id of `account`, 0 without an account, and whether the diamond bans it.
+    function _userOf(address account) internal view virtual returns (uint64 userId, bool banned) {
+        return IViewFacet(_d().diamond).getUserIdAndBan(account);
+    }
+
     function _accountOf(uint64 userId) internal view virtual returns (address) {
         return IViewFacet(_d().diamond).getUserAddressById(userId);
     }
@@ -438,10 +452,11 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
     }
 
     /// @dev Sale payout: the diamond charges the income limit and takes the covered part; the rest goes to the node.
-    function _salePayout(uint64 id, uint256 value, uint256 payout) internal virtual {
+    /// @return toBalance The part credited to the user's diamond balance
+    function _salePayout(uint64 id, uint256 value, uint256 payout) internal virtual returns (uint256 toBalance) {
         LibDaStorage.TokenReserveV2Storage storage d = _d();
         IERC20(d.payment).forceApprove(d.diamond, payout);
-        (uint256 toBalance, ) = IPaymentFacet(d.diamond).chargeSaleLimit(id, value, payout);
+        (toBalance, ) = IPaymentFacet(d.diamond).chargeSaleLimit(id, value, payout);
         if (payout > toBalance) _toNode(payout - toBalance, IDepositTRv2.Source.SALE_OVER_LIMIT);
     }
 
@@ -506,7 +521,8 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         u = _d().users[id];
         if (!u.started) {
             u.started = true;
-            (uint256 nftPrice, , ) = _nft(id);
+            (uint256 nftPrice, uint256 level, ) = _nft(id);
+            u.level = uint8(level);
             u.startCycle(_limitFor(id, nftPrice), false);
             emit NewCycle(id, u.limit);
         } else if (u.limitPending) _startNewLimit(id, u);
@@ -528,7 +544,14 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
     function _startNewLimit(uint64 id, LibDaStorage.User storage u) private {
         u.limitPending = false;
         _prepare(id, false);
-        (uint256 nftPrice, , ) = _nft(id);
+        (uint256 nftPrice, uint256 level, ) = _nft(id);
+        // an expired NFT moved to a lower level below the autobuy minimum stops the autobuy; the budget stays for
+        // `cancel` or `withdraw`. A raised minimum alone stops nobody: it is for new enablings
+        if (u.subOn && level < u.level && level < _param(LibTypes.ParameterField.AutoMinLevel, 0)) {
+            u.subOn = false;
+            emit BudgetChanged(id, u.budget, false);
+        }
+        u.level = uint8(level);
         u.startCycle(_limitFor(id, nftPrice), u.subOn);
         emit NewCycle(id, u.limit);
         // an expired NFT (refreshLimit) starts the new limit without buying; the first purchase waits for a renewal
@@ -549,9 +572,12 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         return 0;
     }
 
+    /// @dev The caller's user id; a banned account takes no action in the pool, its slot purchases and stages go on.
     function _sender() private view returns (uint64 id) {
-        id = _userIdOf(msg.sender);
+        bool banned;
+        (id, banned) = _userOf(msg.sender);
         if (id == 0) revert UnknownUser();
+        if (banned) revert UserBanned();
     }
 
     function _level(uint64 id) private view returns (uint256 level, bool regular) {

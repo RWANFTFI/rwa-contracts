@@ -113,6 +113,14 @@ contract ViewFacet {
         return LibMarketingStorage.marketingStorage().identity.userToId[user];
     }
 
+    /// @notice Returns the account id of `user`, 0 if none, and whether the account is banned.
+    /// @dev One call for TokenReserveV2: every user action there checks both.
+    function getUserIdAndBan(address user) external view returns (uint64 userId, bool banned) {
+        LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
+        userId = ms.identity.userToId[user];
+        banned = userId != 0 && ms.users[userId].isBanned;
+    }
+
     /// @notice Returns the contract addresses stored in the diamond.
     function getContracts() external view returns(LibTypes.Contracts memory) {
         return LibDiamond.diamondStorage().contracts;

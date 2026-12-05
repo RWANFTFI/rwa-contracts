@@ -22,6 +22,9 @@ library LibConstants {
     uint256 public constant RAFFLE_CLAIM_PERIOD_MIN = 7 days;
     uint256 public constant RAFFLE_CLAIM_PERIOD_MAX = 14 days;
     uint256 public constant RAFFLE_VOUCHER_MARGIN = 30 days; // a won voucher is good this long after the claim period
+    // prizes of one raffle at most: 100 new vouchers take about 12.6 million gas to create, the BSC transaction cap is
+    // 16,777,216
+    uint256 public constant RAFFLE_MAX_PRIZES = 100;
     uint256 public constant UNFREEZE_LIMIT = 5;
     uint256 public constant TREE_LEVELS = 22; // levels of the tree distribution, the bound of a personal depth
 

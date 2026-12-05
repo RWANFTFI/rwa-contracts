@@ -460,7 +460,7 @@ describe("NFT term", function () {
       await expect(call()).revertedWithCustomError(pool, "MembershipExpired");
     // the sale works and pays within the income limit left
     const balance = (await f.view.getUser(a)).balance;
-    await pool.connect(a).sell(da / 2n, { value: f.txFee });
+    await pool.connect(a).sell(da / 2n, 0, { value: f.txFee });
     expect((await f.view.getUser(a)).balance).gt(balance);
 
     // b: the autobuy, the term 3 days ahead placed with the top-up; the slot buys the days before it and stops

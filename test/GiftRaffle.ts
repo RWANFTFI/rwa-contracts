@@ -394,6 +394,20 @@ describe("GiftRaffle", function () {
 
   // ---- vouchers ----
 
+  it("Gas: a raffle of 100 new vouchers, the most a campaign takes, fits the BSC transaction cap with room", async function () {
+    const f = await loadFixture(fixture);
+    const { raffle, testing, creator, config } = f;
+    expect(config.maxPrizes).eq(100);
+    await testing.setBalance(creator, usdt(1000), 0);
+    const { tx } = await create(f, VOUCHER, newVouchers(Array(100).fill(usdt(5))));
+    const gas = (await tx.wait())!.gasUsed;
+    console.log(`      gas: createRaffle of 100 new vouchers ${gas}`);
+    expect(gas).lt(13_500_000n); // 12.6 million when measured; the cap is 16 777 216
+    await expect(create(f, VOUCHER, newVouchers(Array(101).fill(usdt(5))))).revertedWithCustomError(raffle, "RaffleWrongPrizes");
+    // the setting cannot go over 100: a bigger campaign would not fit the cap
+    await expect(raffle.setRaffleConfig({ ...config, maxPrizes: 101 })).revertedWithCustomError(raffle, "RaffleWrongConfig");
+  });
+
   it("Voucher minimum 5 USDT for any new voucher", async function () {
     const f = await loadFixture(fixture);
     const { payment, raffle, creator, txFee } = f;
@@ -558,6 +572,21 @@ describe("GiftRaffle", function () {
     expect((await raffle.getRafflePlace(late.raffleId, 1)).status).eq(RETURNABLE);
     await raffle.connect(creator).reclaimRafflePrizes(late.raffleId, [1]);
     expect(await raffle.getPrizeLock(GIFT, gifts[1])).deep.eq([0n, 0n]);
+  });
+
+  it("A VRF answer without a number: the campaign waits for vrfTimeout and is cancelled, the prizes go back", async function () {
+    const f = await loadFixture(fixture);
+    const { raffle, wrapper, creator, gifts, users } = f;
+    const { raffleId, entryDeadline } = await create(f, GIFT, giftPrizes(gifts.slice(0, 1)));
+    await commit(f, raffleId, entryDeadline, [users[1].address, users[2].address]);
+    await expect(wrapper.fulfillWords(await wrapper.lastRequestId(), [])).not.emit(raffle, "RaffleRandomness");
+    expect((await raffle.getRaffle(raffleId)).status).eq(COMMITTED);
+    expect((await raffle.getRafflesState()).pendingRequests).eq(0);
+    await time.increase(DAY + 1);
+    await expect(raffle.cancelRaffle(raffleId)).emit(raffle, "RaffleEnded").withArgs(raffleId, RaffleEndReason.VRF_TIMEOUT);
+    expect((await raffle.getRafflesState()).pendingRequests).eq(0);
+    await raffle.connect(creator).reclaimRafflePrizes(raffleId, [1]);
+    expect(await raffle.getPrizeLock(GIFT, gifts[0])).deep.eq([0n, 0n]);
   });
 
   it("A failed VRF callback is not repeated: the campaign waits for vrfTimeout and is cancelled", async function () {

@@ -177,6 +177,11 @@ contract TokenReserveV2Harness is TokenReserveV2 {
         return actor;
     }
 
+    /// the reference has no ban
+    function _userOf(address) internal view override returns (uint64, bool) {
+        return (actor, false);
+    }
+
     function _accountOf(uint64 userId) internal pure override returns (address) {
         return address(uint160(0x10000 + uint256(userId)));
     }
@@ -219,10 +224,10 @@ contract TokenReserveV2Harness is TokenReserveV2 {
 
     /// PaymentFacet.chargeSaleLimit: the income limit loses the cut of the value; if it covers only a part of the
     /// cut, the same part of the payout reaches the balance and the rest goes to the node
-    function _salePayout(uint64 userId, uint256 value, uint256 payout) internal override {
+    function _salePayout(uint64 userId, uint256 value, uint256 payout) internal override returns (uint256 toBalance) {
         uint256 limit = incomeLimits[userId];
         uint256 cut = (value * incomeCut) / 1000;
-        uint256 toBalance = payout;
+        toBalance = payout;
         if (limit < cut) {
             toBalance = (payout * limit) / cut;
             cut = limit;

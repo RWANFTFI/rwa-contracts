@@ -81,6 +81,66 @@ describe("Gas of an NFT purchase", function () {
     expect(r.gas, `gas ${r.gas}`).lt(WORST_CASE_BUDGET);
   });
 
+  it("The worst case for a DA subscriber: an upgrade with 22 AutoBuys, the slot 10 days behind and a due auto sale stage", async function () {
+    const f: any = await loadFixture(world);
+    const DAY = 86400n;
+    const SLOT = 600n; // a day of 144 slots
+    const pool = f.tokenReserve;
+    await pool.connect(f.admin).setSwitches(true, true);
+    const price = (await f.parameters.getRegular(LEVEL)).price;
+    await f.usdt.mint(await f.marketing.getAddress(), price * 100n); // the USDT behind the balances the pool takes
+
+    // the buyer: an NFT and the DA autobuy with a budget over the limit, so it stays on after the limit is bought
+    await f.marketing.connect(f.buyer).buyNFT(LEVEL, f.users[CHAIN], [], { value: f.txFee });
+    await f.testing.addBalance(f.buyer, price * 10n, 0);
+    const id = await f.view.getUserIdByAddress(f.buyer);
+    await pool.connect(f.buyer).enable(price * 6n, { value: f.txFee });
+    const slot = (await pool.userView(id)).slot;
+    const day0 = (await pool.batchOf(id, 0)).day0;
+    const at = (d: bigint) => (day0 + d) * DAY + slot * SLOT;
+    for (let d = 1n; d <= 200n; d++) {
+      await time.increaseTo(at(d));
+      await pool.connect(f.service).tick(slot);
+    }
+    // a second subscriber of the slot from day 200: a purchase in the slot every day; then the backend is silent
+    const other = f.users[CHAIN + 2];
+    await f.testing.registerUser(other, f.users[CHAIN]);
+    await f.testing.addBalance(other, price * 10n, 0);
+    await f.marketing.connect(other).buyNFT(LEVEL, f.users[CHAIN], [], { value: f.txFee });
+    await time.setNextBlockTimestamp(at(200n) + 60n);
+    await pool.connect(other).enable(price * 3n, { value: f.txFee });
+    await time.increaseTo(at(210n) + 60n); // days 201-210 not bought, stage 1 of the buyer's batch due
+
+    // the tree of the worst case
+    const updates = [{ field: ParameterField.Distribution, index: 14n, value: 43n }];
+    for (let i = 15; i < 22; i++) updates.push({ field: ParameterField.Distribution, index: BigInt(i), value: 1n });
+    await f.parameters.connect(f.daoS).applyParameterUpdates(updates);
+    for (let i = 0; i <= CHAIN; i++) await f.daoFacet.connect(f.daoS).setUserEarnLevels(f.users[i], 22);
+    for (let i = CHAIN; i > CHAIN - 22; i--) {
+      await f.account.connect(f.users[i]).toggleAutoBuy({ value: f.txFee });
+      await f.testing.setLimit(f.users[i], 0);
+    }
+
+    const tx = await f.marketing.connect(f.buyer).upgradeRegular(LEVEL + 1, [], { value: f.txFee, gasLimit: 30_000_000 });
+    const receipt = await tx.wait();
+    const names = receipt.logs.map((log: any) => {
+      for (const c of [f.marketing, pool]) {
+        try {
+          const e = c.interface.parseLog(log);
+          if (e) return e;
+        } catch {}
+      }
+      return null;
+    });
+    const autoBuys = names.filter((e: any) => e?.name === "TokenBought" && e.args.autoBuy === true).length;
+    expect(autoBuys, "an AutoBuy at each of the 22 levels").eq(22);
+    expect(names.some((e: any) => e?.name === "SlotBought"), "the slot caught up").eq(true);
+    expect(names.some((e: any) => e?.name === "AutoSale"), "the stage ran").eq(true);
+    expect(names.some((e: any) => e?.name === "Bought" && e.args.fromBudget), "day 0 of the new limit from the budget").eq(true);
+    console.log(`      gas: ${receipt.gasUsed}`);
+    expect(receipt.gasUsed, `gas ${receipt.gasUsed}`).lt(WORST_CASE_BUDGET);
+  });
+
   // Several AutoBuys of one upline in one accrual (the loop in distributeToUser, at most 3 for levels 1-8): when the
   // share of a level is more than the whole limit of the upline's NFT. Only low NFTs have such small limits, and an
   // AutoBuy comes only within the depth, which is small for them; so the worst real tree is a ladder: at

@@ -46,6 +46,7 @@ library LibDaStorage {
         uint96 unclaimed; // settled DA of the current batch not claimed yet, still in `held`
         bool limitPending; // the NFT was auto rebought: the next action with the limit or the budget starts a new cycle
         uint64 loanAfter; // no new loan before this time
+        uint8 level; // NFT level the current cycle started with; 0 for cycles started before the field
     }
 
     /// One batch per limit, opened by its first purchase; the auto sale percents and the claim deadline are fixed then.
@@ -104,6 +105,7 @@ library LibDaStorage {
         mapping(uint64 => mapping(uint256 => Batch)) batches; // user => batch index => batch
         Timing timing;
         bool loansClosed; // DAO stopped the issue of new loans; the loans out go on
+        uint256 predeposit; // DA minted to this contract at initialization; 0 for pools initialized before the field
     }
 
     // keccak256(abi.encode(uint256(keccak256("rwa.storage.TokenReserveV2")) - 1)) & ~bytes32(uint256(0xff))

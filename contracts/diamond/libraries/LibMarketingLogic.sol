@@ -214,6 +214,7 @@ library LibMarketingLogic {
     }
 
     /// @dev Pays the sponsor; the part over the limit is frozen on a first purchase or an AutoBuy, else lost.
+    /// The root has no sponsor (0): its share stays in the remainder of the company.
     function _sponsorDistribute(
         LibMarketingStorage.MarketingStorage storage ms,
         LibParametersStorage.ParametersStorage storage ps,
@@ -223,7 +224,7 @@ library LibMarketingLogic {
         bool isFirst,
         bool autoBuy
     ) private returns (uint256 distributed, uint256 fee, uint256 toFreeze) {
-        if (ms.users[sponsor].isBanned) return (0, 0, 0);
+        if (sponsor == 0 || ms.users[sponsor].isBanned) return (0, 0, 0);
         (distributed, fee) = distributeToUser(
             ms,
             ps,

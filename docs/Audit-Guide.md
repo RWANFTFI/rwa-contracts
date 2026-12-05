@@ -106,6 +106,7 @@ A review of DA v2 alone needs sections 5, 7 and 8, plus the diamond functions li
 | `contracts/` | All contracts; `contracts/test/` and `contracts/sim/` are test-only |
 | `test/` | Hardhat tests (TypeScript), `test/utils/` fixtures and helpers, `test/fixtures/` data |
 | `scripts/sim/dav2/` | The TypeScript reference model of DA v2 and its random-run generator, used by the tests |
+| `scripts/sim/treeDepthGas.ts` | Gas of a first NFT purchase deep in the tree (8, item 3) |
 | `scripts/raffle/` | Raffle math shared with the tests, and the generator of the raffle reference vector |
 | `scripts/helpers/` | Helpers used by the tests (DA timing profiles, NFT parameter splitting, pool libraries) |
 | `scripts/upgrades/checkStorageLayout.ts`, `storage-layout/` | The storage layout guard and its baselines |
@@ -352,7 +353,8 @@ Events: `WalletAddressSwapped(old, new)` or `BusinessSold(old, new)`.
 - receives nothing from distributions: `distributeToUser` returns `(0, 0)` for a banned user;
 - is skipped in Matching and the tree, and the next upline takes the level;
 - loses its whole sponsor share to the company;
-- is never AutoBought or renewed (`RenewSkip.BANNED`).
+- is never AutoBought or renewed (`RenewSkip.BANNED`);
+- takes no user action in TokenReserveV2 (`UserBanned`, 5.13); its slot purchases and auto-sale stages go on.
 
 A banned account can still be named as a sponsor, and its freezes can still be claimed by the backend. The flag is kept by id, so it stays across a wallet change.
 
@@ -464,7 +466,7 @@ After the split, in this order:
 
 `LibParametersLogic._checkParameters` runs after every DAO update. It requires:
 - `Σ Distribution == TotalDistributePercent`;
-- `TotalDistributePercent + SponsorPercent[First] + TokenReservePercent[First] + ToDevsPercent[First] + 3 × SponsorPercent[First] × MatchingPercent / 1000 <= 1000` for both sets;
+- `TotalDistributePercent + SponsorPercent[First] + TokenReservePercent[First] + ToDevsPercent[First] + ⌈3 × SponsorPercent[First] × MatchingPercent / 1000⌉ <= 1000` for both sets. The matching term is rounded up: a purchase pays each of the three levels its share of the sponsor share, so a term rounded down would let a purchase pay out more than its price;
 - each split of an expired accumulative balance sums to 1000.
 
 The parameters live in `ParametersStorage.values[field][index]`. `applyParameterUpdates` (DAO) checks each value against `minParamValues` / `maxParamValues`. Live values: `ParametersFacet.getParameter`, `getParameterRange`. The table gives the values and ranges written by `LibParametersLogic.init`, `initDa` and `LibMembershipLogic.init`.
@@ -578,7 +580,7 @@ Each accrual credits a share of the net amount to `accumulativeBalance`. When th
 
 The accumulative balance can be:
 - spent on an NFT price (purchases without vouchers, and AutoBuy);
-- moved to another account with `transferAccumulative`: signed, `AccumulativeTransferFee` charged on top and credited to the Token Reserve, sender must hold a regular NFT.
+- moved to another account with `transferAccumulative`: signed, `AccumulativeTransferFee` charged on top and credited to the Token Reserve, sender must hold a regular NFT, `to` must not be the sender (`SelfTransfer`).
 
 It is never withdrawn. Once `lastAction + AccumulativeDecayTime <= now`, `ServiceFacet.withdrawAccumulative(user)` (`SERVICE_ROLE`) takes the whole balance (`LostProfit ACCUMULATIVE`):
 - the company share goes to `devBalance` (`Source.WITHDRAW`);
@@ -685,7 +687,7 @@ Native coin (BNB) never enters a ledger: the transaction fee is forwarded to the
 |---|---|---|---|
 | `PaymentFacet.deposit(amount, deadline, sig)` | `notBanned payFee` | `Deposit` | Creates an account id if missing (`createUser`, no tree placement), pulls `amount` from the caller, credits the main balance. `Deposit(user, amount, chainId string)`. |
 | `PaymentFacet.withdraw(amount, deadline, sig)` | `notBanned payFee` | `Withdraw` | Requires `amount <= balance`; debits `amount`; transfers `amount - fee` to the caller; `fee = amount * WithdrawalFee / 1000` goes to the Token Reserve balance. `Withdraw(user, amount, fee)`. |
-| `PaymentFacet.transferAccumulative(to, amount, deadline, sig)` | `notBanned payFee` | `TransferAccumulative` | `to` must have an account; the sender must hold a regular NFT (a Gift NFT or no NFT reverts `AccessRestricted`). Sender pays `amount + fee` from its accumulative balance, `to` receives `amount` into its accumulative balance, `fee = amount * AccumulativeTransferFee / 1000` goes to the Token Reserve balance. No token transfer. |
+| `PaymentFacet.transferAccumulative(to, amount, deadline, sig)` | `notBanned payFee` | `TransferAccumulative` | `to` must have an account and must not be the sender (`SelfTransfer`); the sender must hold a regular NFT (a Gift NFT or no NFT reverts `AccessRestricted`). Sender pays `amount + fee` from its accumulative balance, `to` receives `amount` into its accumulative balance, `fee = amount * AccumulativeTransferFee / 1000` goes to the Token Reserve balance. No token transfer. |
 | `PaymentFacet.buyVoucher(price)` / `buyVouchers(batches)` | `notBanned nonReentrant payFee` | none | See Vouchers. |
 | `PaymentFacet.buyChecks(...)` | `notBanned nonReentrant payFee` | `ChecksPurchase` | See Tool checks. |
 | `PaymentFacet.payRequest(...)` | `nonReentrant` | `RequestPayment` | See DAO request payments. |
@@ -767,7 +769,7 @@ Checks: `amount > 0`, `userId` exists, the DA node is set, `requestId` not paid 
 | Gift price, limit, supply | `changeGiftNFT(level, updates)` | `ADMIN_ROLE` | price within range; limit has only a lower bound; supply unbounded |
 | Ranges of `ParameterField` keys, NFT upper bounds | initializers run by a diamond cut (`DiamondInit`, `UpgradeInit_DAv2`, `UpgradeInit_Membership`, ...) | diamond owner | n/a |
 
-`_checkParameters` enforces after every DAO update: each accumulative-claim triple sums to exactly 1000; `Distribution[0..21]` sums to `TotalDistributePercent`; for first and repeat purchases `TotalDistributePercent + SponsorPercent* + TokenReservePercent* + ToDevsPercent* + SponsorPercent* * MatchingPercent * 3 / 1000 <= 1000`. A key whose range is a single value (`MatchingPercent`, `MatchingThreshold[0]`, `Distribution[0]`, `AutoSellPeriods[*]` after `initDa`) cannot change.
+`_checkParameters` enforces after every DAO update: each accumulative-claim triple sums to exactly 1000; `Distribution[0..21]` sums to `TotalDistributePercent`; for first and repeat purchases `TotalDistributePercent + SponsorPercent* + TokenReservePercent* + ToDevsPercent* + ceil(SponsorPercent* * MatchingPercent * 3 / 1000) <= 1000` (the matching term rounded up, 3.7). A key whose range is a single value (`MatchingPercent`, `MatchingThreshold[0]`, `Distribution[0]`, `AutoSellPeriods[*]` after `initDa`) cannot change.
 
 **Keys, defaults and DAO ranges.** Defaults are those written by `DiamondInit` (`LibParametersLogic.init`), `UpgradeInit_DAv2` (`initDa`) and `UpgradeInit_Membership`. On an upgraded diamond the pre-existing values are copied by `migrate()` and only the DA v2 keys take these defaults. ‰ = per mille.
 
@@ -845,7 +847,7 @@ Checks: `amount > 0`, `userId` exists, the DA node is set, `requestId` not paid 
 
 Files: `contracts/diamond/facets/RaffleFacet.sol`, `contracts/diamond/libraries/LibRaffleLogic.sol`, `contracts/diamond/storage/LibRaffleStorage.sol` (own slot `diamond.standard.raffle.storage`), `contracts/interfaces/IVRFV2PlusWrapper.sol` (Chainlink VRF v2.5 wrapper, direct funding in native coin). No txFee and no `GiftPrice` are charged. Prizes stay at the creator's address and are locked until claimed, returned or burned.
 
-**Configuration** (`setRaffleConfig`, `SECURED_ROLE`): `vrfWrapper`, `callbackGasLimit`, `requestConfirmations`, `claimPeriod` (must be within `RAFFLE_CLAIM_PERIOD_MIN..MAX` = 7–14 days), `commitGrace`, `vrfTimeout`, `maxPrizes` (per campaign), `maxActive` (campaigns in progress per creator). All must be non-zero. The wrapper may change only while `pendingRequests == 0`. `claimPeriod`, `commitGrace` and `vrfTimeout` are copied into each raffle at creation; later config changes do not affect it.
+**Configuration** (`setRaffleConfig`, `SECURED_ROLE`): `vrfWrapper`, `callbackGasLimit`, `requestConfirmations`, `claimPeriod` (must be within `RAFFLE_CLAIM_PERIOD_MIN..MAX` = 7–14 days), `commitGrace`, `vrfTimeout`, `maxPrizes` (per campaign, at most `RAFFLE_MAX_PRIZES` = 100: creating a raffle of 100 new vouchers takes about 12.6 million gas against the BSC transaction cap of 16,777,216), `maxActive` (campaigns in progress per creator). All must be non-zero. The wrapper may change only while `pendingRequests == 0`. `claimPeriod`, `commitGrace` and `vrfTimeout` are copied into each raffle at creation; later config changes do not affect it.
 
 **Time model.** Raffle periods use effective time `effectiveNow = (paused ? pausedAt : now) - pausedTotal`. `pauseRaffles` / `unpauseRaffles` (`RAFFLE_ADMIN_ROLE`) stop every raffle action except the VRF callback, and paused time does not count toward `commitGrace`, `vrfTimeout` or the claim period. The entry deadline (checked in real time) and voucher expiry are not shifted by pauses.
 
@@ -853,8 +855,8 @@ Files: `contracts/diamond/facets/RaffleFacet.sol`, `contracts/diamond/libraries/
 
 1. **Create** — `createRaffle(args, deadline, sig)`: `notBanned nonReentrant`, not paused, signed `RaffleCreate` (caller, prize type, prizes in place order, entry deadline, rules hash). The caller must have an account; `0 < prizes <= maxPrizes`; the creator has fewer than `maxActive` campaigns in progress; `entryDeadline > now`. Gift prize: an existing, not activated Gift NFT of the caller, not locked elsewhere. Voucher prize: an existing voucher of the caller (`voucherValue` must be 0), or a new voucher (`tokenId` 0, `voucherValue >= VOUCHER_MIN_VALUE`) minted to the caller and paid from its main balance at the end of the call. Every voucher must stay valid until `entryDeadline + commitGrace + vrfTimeout + claimPeriod + RAFFLE_VOUCHER_MARGIN` (30 days), else `VoucherTooShort`. Locks: `giftLock[id]` / `voucherLock[id] = raffleId << 16 | place`. Status `OPEN`. Events `RaffleCreated`, `RafflePrize(LOCKED)` per place. `rulesHash` is stored and signed; the contract does not interpret it.
 2. **Commit** — `commitRaffle(raffleId, root, participants, listURI)`: `RAFFLE_SERVICE_ROLE`, payable, not paused; status `OPEN`; `now >= entryDeadline` and effective time within `commitGrace` after it. With 0 participants the raffle is cancelled (`NO_PARTICIPANTS`). Otherwise it stores the Merkle `root` of `(raffleId, index, account)` leaves and the count, sets `COMMITTED`, asks the wrapper for `calculateRequestPriceNative(callbackGasLimit, 1)`, pays exactly that price with `requestRandomWordsInNative(..., numWords = 1, ExtraArgsV1{nativePayment: true})`, and refunds any excess `msg.value` to the caller.
-3. **Randomness** — `rawFulfillRandomWords(requestId, words)`: only `config.vrfWrapper` (else `OnlyVRFWrapper`); never reverts after that check. Unknown request ids are ignored. If the answer arrives after `committedEff + vrfTimeout` (effective time) the raffle is cancelled (`VRF_TIMEOUT`). Otherwise `seed = words[0]`, `seededEff = effectiveNow`, status `DRAWN`, `openPlaces = min(places, participants)`.
-4. **Cancel** — `cancelRaffle(raffleId)`: anyone, not paused; `OPEN` after `commitGrace` (`COMMIT_TIMEOUT`) or `COMMITTED` after `vrfTimeout` (`VRF_TIMEOUT`; the request is forgotten, a late answer is ignored). There is no second VRF request. In a cancelled raffle every place is returnable.
+3. **Randomness** — `rawFulfillRandomWords(requestId, words)`: only `config.vrfWrapper` (else `OnlyVRFWrapper`); never reverts after that check. Unknown request ids are ignored. An answer without a number removes the request and leaves the raffle `COMMITTED` until it is cancelled after `vrfTimeout`. If the answer arrives after `committedEff + vrfTimeout` (effective time) the raffle is cancelled (`VRF_TIMEOUT`). Otherwise `seed = words[0]`, `seededEff = effectiveNow`, status `DRAWN`, `openPlaces = min(places, participants)`.
+4. **Cancel** — `cancelRaffle(raffleId)`: anyone, not paused; `OPEN` after `commitGrace` (`COMMIT_TIMEOUT`) or `COMMITTED` after `vrfTimeout` (`VRF_TIMEOUT`; the request is forgotten unless an answer without a number already removed it, a late answer is ignored). There is no second VRF request. In a cancelled raffle every place is returnable.
 5. **Draw** — `drawRaffle(raffleId, maxSteps)`: anyone, optional; writes first winners in batches (`RaffleWinner(SELECTED)`). `claim` and `replace` draw what they need themselves.
 6. **Claim** — `claimRafflePrize(raffleId, place, index, proof, deadline, sig)`: `notBanned nonReentrant`, not paused; status `DRAWN`; `1 <= place <= min(places, participants)`; place `PENDING`; `holder == index + 1`; the holder's window not over; `MerkleProof.verifyCalldata(proof, root, keccak256(bytes.concat(keccak256(abi.encode(raffleId, index, msg.sender)))))`; signed `RaffleClaim(sender, raffleId, place, deadline)` (the backend's statement that the raffle conditions are met). The place becomes `CLAIMED`; a Gift NFT moves only if the winner holds fewer than `GiftHoldLimit` gifts (otherwise the call reverts and the place stays open until the window ends); a voucher moves with its current value and its original creation date. `RafflePrizeClaimed(..., hasAccount)`; the winner does not need an account.
 7. **Replace** — `replaceRaffleWinner(raffleId, place, reason)`: not paused, status `DRAWN`. `EXPIRED`: anyone, only after the holder's window is over. `CONDITIONS`: `RAFFLE_SERVICE_ROLE` only, any time (a refusal of the conditions). Places must be replaced in the order they were freed: a call reverts `RaffleReplaceOrder(q)` while another pending place `q` with an earlier window start (or the same start and a lower number) has an expired window. The new holder is the next pick `k = firstWinners + backups`. If no participant is left, or for a voucher if `now + claimPeriod` exceeds `voucherCreated + VOUCHER_DECAY_TIME - RAFFLE_VOUCHER_MARGIN`, the place becomes `RETURNABLE`. Event `RaffleWinner(EXPIRED | CONDITIONS, place, oldIndex, newIndex)`, with `newIndex = type(uint256).max` when returnable.
@@ -897,7 +899,7 @@ A holder's window is `[windowStart, windowStart + claimPeriod)` in effective tim
 **What the DAO controls in the diamond** (`onlyDAO`, `msg.sender == ds.contracts.dao`):
 
 - `DaoFacet.setDAO` — replaces the DAO address.
-- `DaoFacet.setBanStatus` — accounts only; a ban blocks every `notBanned` entry point.
+- `DaoFacet.setBanStatus` — accounts only; a ban blocks every `notBanned` entry point and every user action of TokenReserveV2.
 - `DaoFacet.setUserEarnLevels` — personal tree depth 0–22.
 - `DaoFacet.changeWallet` — moves an account, its NFT and its TokenReserve wallet to a new address.
 - `DaoFacet.signatureVerifyStatus` — the signature switch.
@@ -974,7 +976,7 @@ means a new implementation deployment and a proxy upgrade by the owner of the `P
 constructors call `_disableInitializers()`.
 
 **Virtual hooks.** Every touch point with the outside world in `TokenReserveV2` is a `virtual` internal function:
-`_now`, `_userIdOf`, `_accountOf`, `_nft`, `_expiry`, `_limitFor`, `_param`, `_takeBalance`, `_toBalance`,
+`_now`, `_userIdOf`, `_userOf`, `_accountOf`, `_nft`, `_expiry`, `_limitFor`, `_param`, `_takeBalance`, `_toBalance`,
 `_salePayout`, `_toNode`, `_payFee`. The test harness `contracts/test/TokenReserveV2Harness.sol` overrides them to
 replay the reference model (5.15); the real diamond path is covered by `test/DAv2TokenReserveDiamond.ts`.
 
@@ -1070,7 +1072,11 @@ first such action reads the NFT price and starts the first cycle (`User.started`
   (`LibMarketingLogic._processPurchase` with `autoBuy == false`): `_startNewLimit` settles and catches up the old
   schedule, runs due batch stages and claims, resets the limit (`LibDaLimit.startCycle`; unbought rest and promo of
   the old cycle are dropped), keeps the slot if the autobuy is on, and with the autobuy on and an active NFT opens the
-  new batch and buys day 0 of the new limit from the budget in the same transaction;
+  new batch and buys day 0 of the new limit from the budget in the same transaction. If the NFT level is now below
+  the level the previous cycle started with (`User.level`) and below `AutoMinLevel` (an expired NFT moved to a lower
+  level), the autobuy is turned off first (`BudgetChanged(id, budget, false)`): the budget stays for `withdraw` or
+  `cancel`, and the new cycle has no slot. A raised `AutoMinLevel` alone turns nobody off. `User.level` is 0 for a
+  cycle started before the field existed, so the rule applies from the user's next cycle;
 - deferred, when the diamond calls `markNewLimit(userId)` after an automatic rebuy or renewal of the NFT inside some
   other transaction: only `User.limitPending = true` is set (never reverts). The new cycle starts with the user's next
   action that calls `_user(id)` or with `refreshLimit()`. Until then the placed schedule keeps buying the old limit.
@@ -1150,7 +1156,7 @@ its own; the rest of the budget stays until withdrawn or used by a new cycle (or
   slot (`_unschedule`, only from `next` on); the action re-places it at the end. `withdraw` and `cancel` call
   `LibDaSubscription.release` instead: settle and unschedule with no processing and no lag check.
 - A day processed late is bought at the price and `BuyFee` of the moment it is processed.
-- `maxCatchUpDays` is fixed at initialize (no setter); the mainnet value is 10.
+- `maxCatchUpDays` is fixed at initialize (no setter, at least 1); the mainnet value is 10.
 
 **Settlement.** `LibDaSettlement.pending` computes, for the processed and not yet settled days `[from, next-1]`
 of the user's schedule, the USDT spent and the DA share:
@@ -1162,14 +1168,14 @@ share = floor( (f * inc[s] + q * (acc[m1] - acc[m0] + inc[m0]) + r * inc[e]) / 1
 
 `settle` moves `spent` from `budget` to `bought` and `share` to `User.unclaimed` (still counted in `held`, not minted);
 it runs at the start of every user action and of every `autosell` row (`LibDaBatch.run`). When the budget reaches 0,
-`subOn` turns false.
+`subOn` turns false. A level drop of the NFT (5.5) also turns it off and leaves the budget in place.
 
 **Budget functions** (all `payable` with the transaction fee, 3.13):
 
 | Function | Behavior |
 |---|---|
 | `enable(amount)` | Requires `autobuyOpen`, active regular NFT of level `>= AutoMinLevel`, and not already on with an unspent budget (`AlreadyOn`). Takes `amount` from the balance into `reserved`, opens the cycle's window, slot and batch if it had no first purchase yet, catches up the slot, buys everything available today from the budget (capped by it), marks today covered, places the schedule |
-| `topUp(amount)` | If the subscription is off, behaves as `enable`. Otherwise requires `autobuyOpen` and adds to the budget; no level re-check |
+| `topUp(amount)` | If the subscription is off, behaves as `enable` (with its level check, and the budget left after a level drop is kept and added to). Otherwise requires `autobuyOpen` and adds to the budget; no level re-check |
 | `withdraw(amount)` | Returns part of the budget to the balance through `ServiceFacet.depositToUser`. No slot catch-up (`release` settles what was processed and unschedules); the rest is re-placed from the slot's first unprocessed day. Budget 0 turns the subscription off |
 | `cancel()` | Returns the whole budget, turns the subscription off; no catch-up |
 
@@ -1233,9 +1239,13 @@ Stages run in the first of: `autosell(userIds)` by `DA_SERVICE_ROLE` (reads `Aut
 no final claim), or any action of the user. The sale price is the price at execution, the claim-or-burn decision uses
 the planned stage day.
 
-**Manual sale** `sell(amount)`: runs due stages and the claim, then takes `amount` free DA from the batches oldest
-first (`AboveBalance` if short), sells them at `SellFee` (formula in 3.4), burns them from the wallet and pays the
-payout through the income limit. No NFT term, switch or level check applies.
+**Manual sale** `sell(amount, minToBalance)`: runs due stages and the claim, then takes `amount` free DA from the
+batches oldest first (`AboveBalance` if short), sells them at `SellFee` (formula in 3.4), burns them from the wallet
+and pays the payout through the income limit. If the part credited to the balance (`toBalance` below) is less than
+`minToBalance`, the sale reverts `ToBalanceBelowMin(toBalance, minToBalance)` and nothing changes; `0` sets no
+minimum. The minimum covers this sale only, not the payouts of stages run first in the same transaction (those charge
+the income limit first). It protects the seller from a drop of the income limit or of the price between the
+confirmation and the transaction. No NFT term, switch or level check applies.
 
 **Income limit on a sale** (`_salePayout` → `PaymentFacet.chargeSaleLimit`, used by `sell` and by stage free shares):
 
@@ -1313,11 +1323,12 @@ of the operation. Defaults and ranges are set by `LibParametersLogic.initDa` (ru
 | `LoanLtv` | Debt per collateral value | ‰ | 800 | 700-800 | New loans |
 | `LoanFee` | Fee of the debt, to the node | ‰ | 150 | 50-250 | New loans |
 | `ManualMinLevel` | Minimum NFT level for `buy` | level | 3 | 1-10 | Each `buy` |
-| `AutoMinLevel` | Minimum NFT level for `enable` | level | 4 | 1-10 | `enable` (and `topUp` when off) |
+| `AutoMinLevel` | Minimum NFT level for `enable` | level | 4 | 1-10 | `enable` (and `topUp` when off); a new cycle after a level drop below it (5.5) |
 | `SaleLimitPercent` (diamond) | Income limit charged per sale value | ‰ | 100 | 100-500 | Each sale and stage |
 
 Fixed in code or at initialization: `MIN_MULTIPLIER = 200` (%), `multiplier` (deploy script: 300), `MAX_MINTED`,
-`SLOTS = 144`, `MIN_COLLATERAL = 100 USDT`, `maxCatchUpDays` (deploy script: 10), the timing profile.
+`SLOTS = 144`, `MIN_COLLATERAL = 100 USDT`, `maxCatchUpDays` (at least 1; deploy script: 10), `predeposit`, the
+timing profile.
 
 ### 5.11 DepositTRv2 (the node)
 
@@ -1338,7 +1349,10 @@ The node collects USDT for the pool and adds it to `liquidity` gradually, withou
 USDT that reaches the node any other way is not counted (`unaccounted()`) and no function spends it.
 
 **Out.** Only into the pool, through `TokenReserveV2.addLiquidity(amount)`, which accepts only the node stored in
-the pool at initialization (`OnlyNode`):
+the pool at initialization (`OnlyNode`). While the only DA are the `predeposit` DA minted at initialization
+(`supply <= predeposit`: before the first purchase, or after every user DA is sold or burned) it reverts `NoHolders`:
+a pour would raise the price of DA nobody can sell. Both `pour` and `pourByHolder` revert with it. `predeposit` is a
+storage field written by `initialize`; a pool initialized before the field reads 0 and has no such guard:
 
 ```
 pour()  (DA_SERVICE_ROLE; at most once per interval since lastPour)
@@ -1363,7 +1377,8 @@ in its deployment transaction.
 
 | Diamond function | Guard on the diamond side | Used for |
 |---|---|---|
-| `ViewFacet.getUserIdByAddress`, `getUserAddressById` | view | Caller's `userId` (`UnknownUser` for 0); wallet for mint, burn and payments |
+| `ViewFacet.getUserIdAndBan` | view | Caller's `userId` and ban flag for every user action (`UnknownUser` for 0, `UserBanned` if banned) |
+| `ViewFacet.getUserIdByAddress`, `getUserAddressById` | view | `userId` of an address for `unclaimedOf`; wallet for mint, burn and payments |
 | `ResolverFacet.getDaNftInfo(userId)` | view | NFT price for the limit, level, regular or gift |
 | `AccountFacet.getExpiry(userId)` | view | NFT term (5.5) |
 | `ParametersFacet.getParameter(field, index)` | view | DAO parameters (5.10) |
@@ -1403,18 +1418,19 @@ the node only as a source of `addLiquidity`, which can only raise the price.
 
 ### 5.13 Access control
 
-User functions identify the caller by `getUserIdByAddress(msg.sender)` (`UnknownUser` if 0) and are `payable` with
+User functions identify the caller by `getUserIdAndBan(msg.sender)` (`UnknownUser` if 0, `UserBanned` if the diamond
+bans the account) and are `payable` with
 `payFee`: `msg.value` must equal `ViewFacet.getTxFee()` (`WrongValue`) and is forwarded to the holder.
 
 **TokenReserveV2**
 
 | Function | Who | Other conditions |
 |---|---|---|
-| `initialize(...)` | Anyone, once (`initializer`) | Pulls `predeposit` from the caller; `limitMultiplier >= 200`; timing check |
+| `initialize(...)` | Anyone, once (`initializer`) | Pulls `predeposit` from the caller; `limitMultiplier >= 200`; `catchUpDays >= 1`; timing check |
 | `setSwitches(buy, autobuy)` | `DA_ADMIN_ROLE` | |
 | `setLoans(open)` | DAO | |
 | `setPromo(level, bonus, start, end)` | DAO | Level 1-10, `bonus > 0`, `end > start`, no overlap |
-| `addLiquidity(amount)` | Node (address stored at initialize) | `amount > 0` |
+| `addLiquidity(amount)` | Node (address stored at initialize) | `amount > 0`; DA beyond the `predeposit` exist (`NoHolders`) |
 | `tick(k)` | `DA_SERVICE_ROLE` | `k < 144` |
 | `autosell(userIds)` | `DA_SERVICE_ROLE` | |
 | `newLimit`, `markNewLimit`, `changeWallet` | Diamond | |
@@ -1424,7 +1440,7 @@ User functions identify the caller by `getUserIdByAddress(msg.sender)` (`Unknown
 | `withdraw(amount)`, `cancel()` | User | None |
 | `claimPromo()` | User | `buyOpen`, active NFT, regular, active promo for the level |
 | `refreshLimit()` | User | `limitPending` |
-| `claim()`, `sell(amount)`, `repay(batch, amount)` | User | None |
+| `claim()`, `sell(amount, minToBalance)`, `repay(batch, amount)` | User | None (`sell`: the payout to the balance at least `minToBalance`) |
 | `loan(batch, collateral)` | User | Loans open, active NFT |
 | `transfer`, `transferFrom` | - | Always revert |
 | `fallback()` | Anyone | DELEGATECALL to the view-only reader |
@@ -2084,7 +2100,7 @@ The facets read parameters by key only, so the cut must carry `UpgradeInit_DAv2`
 |---|---|---|
 | `DiamondInit` | New diamond only: sets ERC-165 ids, the EIP-712 domain (`Marketing`, version, chain id, diamond), linked contracts, `signatureVerify = true`, holder, tx fee and tree root (id 1, a placeholder level-0 NFT, `maxDepth` 22), NFT parameters and ranges. Grants the pool an unlimited USDT allowance | none (one-time use by deployment) |
 | `UpgradeInit_AddSanctions` | Stores the sanctions list under `SANCTIONS_CONTRACT` in `additionalContracts` (the diamond no longer reads it) | expected owner and DAO |
-| `UpgradeInit_DAv2` | Sets `DA_NODE` and the new pool; revokes the old pool's USDT allowance (the new pool gets none); `migrate()` copies the legacy parameter struct into the key store and checks the sums; `initDa()` writes the DA parameters, fees and DAO ranges; sets NFT price and limit upper bounds; sets legacy DA prices per level | expected owner and DAO; non-zero node and pool. `migrate()` skips when the store is already filled |
+| `UpgradeInit_DAv2` | Sets `DA_NODE` and the new pool; revokes the old pool's USDT allowance (the new pool gets none); `migrate()` copies the legacy parameter struct into the key store and checks the sums; `initDa()` writes the DA parameters, fees and DAO ranges; sets NFT price and limit upper bounds; sets legacy DA prices per level | expected owner and DAO; non-zero node and pool; the pool's `contracts()` must name this diamond, this node and the diamond's payment token, and the node's `diamond()` this diamond. `migrate()` skips when the store is already filled |
 | `UpgradeInit_Membership` | NFT terms and DAO ranges, and legacy expiry dates for NFTs without their own term. It must follow `UpgradeInit_DAv2`, otherwise purchases revert with `NoMembershipTerm` | Reverts `MembershipAlreadyInitialized`; on chain id 56 only 1095/365 days with 365-1825-day ranges pass |
 | `UpgradeInit_DaSaleFees`, `UpgradeInit_DaBuyFeeRange`, `UpgradeInit_DaLoanFee`, `UpgradeInit_FinProDepositFee` | Rewrite one fee and/or its range on a diamond whose `UpgradeInit_DAv2` wrote older values. `UpgradeInit_DAv2` already writes the same values | Revert if DA parameters are not initialized; idempotent |
 | `UpgradeInit_DaPool` | Points the diamond at a new TokenReserveV2 proxy (the old pool keeps its state). NatSpec: intended for test networks only | Expected owner, current pool, new pool's `contracts()` must name this diamond and its node |
@@ -2105,7 +2121,7 @@ Implementation details:
 
 - `TokenReserveV2.initialize` pulls the `predeposit` USDT from its caller. The deployer calls it right after the proxy deployment and then checks every stored value. `DepositTRv2` is initialized in its proxy deployment transaction.
 - TokenReserveV2 links two external libraries and holds `reader` as an immutable. A new implementation is deployed together with its libraries and reader, and `TokenReserveV2Reader` changes only with the implementation.
-- **Upgrades through the DAO.** The bundled proxy delegatecalls the new implementation even when the call data is empty (`upgradeToAndCall` forces the call). No implementation here has a `receive` function, and the fallback of TokenReserveV2 forwards to the reader, which has none either. `DAO.upgradeProxy`, which passes empty data, therefore reverts for these proxies. Upgrades use `DAO.upgradeProxyAndCall` with non-empty data, for example a reinitializer or a call to a view function of the new implementation.
+- **Upgrades through the DAO.** The bundled proxy delegatecalls the new implementation even when the call data is empty (`upgradeToAndCall` forces the call). No implementation here has a `receive` function, and the fallback of TokenReserveV2 forwards to the reader, which has none either. `DAO.upgradeProxy`, which passes empty data, therefore reverts for these proxies, and with it the whole proposal. Upgrades use either a proposal action that calls `ProxyAdmin.upgrade(proxy, implementation)` directly (the DAO owns the ProxyAdmin, and `upgrade` makes no call into the implementation), or `DAO.upgradeProxyAndCall` with non-empty data, for example a reinitializer or a call to a view function of the new implementation.
 
 The plain contracts have no upgrade path: AdminContract, DAO, GovToken, the NFT and voucher contracts, DepositTR v1, FinPro.sol with FinProNFT, FinCoreInvest, CardsPaymasterRWA and CheckerAML.
 
@@ -2187,7 +2203,7 @@ Neither the diamond nor the DA pool has a global pause.
 | Switch or power | Holder | Effect | Location |
 |---|---|---|---|
 | `signatureVerifyStatus(false)` | DAO | Every diamond-signed action runs without a signature check, including `withdraw` | `DaoFacet`, `LibSignatureLogic.verify` |
-| `setBanStatus` | DAO | Reverts for an address without an account. A banned account fails every diamond entry point with `notBanned` and is skipped in sponsor, matching and tree payouts. It is not checked in `payRequest`, `reclaimRafflePrize`, TokenReserveV2 (and the diamond calls it makes), `consumeLimitForFinPro`, FinLedger, FinClaim or FinCoreInvestV2 | `Modifiers.notBanned`, `LibMarketingLogic` |
+| `setBanStatus` | DAO | Reverts for an address without an account. A banned account fails every diamond entry point with `notBanned` and is skipped in sponsor, matching and tree payouts. In TokenReserveV2 a banned account takes no user action (`UserBanned`); its slot purchases, its auto-sale stages and the diamond's calls into the pool go on. It is not checked in `payRequest`, `reclaimRafflePrize`, `consumeLimitForFinPro`, FinLedger, FinClaim or FinCoreInvestV2 | `Modifiers.notBanned`, `LibMarketingLogic` |
 | `changeWallet`, `setUserEarnLevels`, `setDAO` | DAO | Move an account with its NFT and DA to a new address; set a personal tree depth (0-22); replace the DAO address that the diamond, pool and GovToken read | `DaoFacet` |
 | `applyParameterUpdates`, `changeNFT` | DAO | Each value must lie in its stored range. Only initializers write the ranges, and a key without a range is rejected. Percentage sums are checked | `LibParametersLogic` |
 | `setDisabledStatus`, `setFarmingPeriods`, `setTxFeeRanges` | DAO | Close or reopen an NFT level; farming periods 50-500; tx fee range (no bounds) | `ParametersFacet` |
@@ -2210,16 +2226,16 @@ Neither the diamond nor the DA pool has a global pause.
    - A direct purchase (`TokenReserveV2._buyNow`) reverts the same way.
    - Code: `contracts/tokenreserve/LibDaSubscription.sol`, `contracts/TokenReserveV2.sol`.
 2. **Expired freezes stay releasable.** A sponsor share over the sponsor's limit (on a first purchase or an AutoBuy) is frozen for `FREEZE_TIME` (72 hours). `LibMarketingLogic._unfreeze` pays freezes in order without checking their `deadline`, and every purchase of the frozen user (AutoBuy included) and `tryUnfreeze` call it. An expired freeze is therefore still released to the user until `ServiceFacet.claimFreezes` (`SERVICE_ROLE`) claims it for the sponsor chain and the Token Reserve balance.
-3. **Unbounded tree compression.** `LibMarketingLogic._distributeTree` pays levels 1-22, and it does not spend a level on an upline that is banned, has no limit or has an expired NFT (unless an AutoBuy renews it). It keeps loading 22 more uplines (`getUpperUsers`) until level 22 is passed or it reaches the root. The gas used therefore grows with the number of skipped uplines and has no bound. Renewals and upgrades extend terms, and a long chain expiring at the same time is not expected. `test/PurchaseGas.ts` measures the worst case of the 22 nearest uplines with AutoBuy against the BSC transaction gas cap.
+3. **Unbounded tree compression.** `LibMarketingLogic._distributeTree` pays levels 1-22, and it does not spend a level on an upline that is banned, has no limit or has an expired NFT (unless an AutoBuy renews it). It keeps loading 22 more uplines (`getUpperUsers`) until level 22 is passed or it reaches the root. The gas used therefore grows with the number of skipped uplines and has no bound. Renewals and upgrades extend terms, and a long chain expiring at the same time is not expected. `test/PurchaseGas.ts` measures the worst case of the 22 nearest uplines with AutoBuy against the BSC transaction gas cap: about 8.6 million gas, and 9.2 million when the buyer is a DA subscriber whose upgrade also catches up a slot 10 days behind, runs a due auto-sale stage and buys day 0 of the new limit.
+   - **Registration walks to the root.** Placing a new user in the tree (`LibTreeLogic._incrementUp`) adds 1 to `subTreeUserAmount` of every ancestor, about 7.5 thousand gas per level of depth. It runs inside the user's first purchase. Measured first purchases with the registration (`npx hardhat run scripts/sim/treeDepthGas.ts`): 2.35 million gas at depth 100, 5.36 million at 500, 9.11 million at 1,000. With AutoBuys of all 22 nearest uplines on top, the BSC transaction cap is reached at a depth of about 1,100. Nobody can deepen another user's branch; the depth grows only with real registrations.
 4. **DA loans ignore the income limit.** `TokenReserveV2.loan` needs an active NFT, open loans and free DA in the batch. It does not read the diamond income limit, and `depositToUser` credits the loan to the balance whatever the limit.
 5. **Ban does not reach FinPro.** `FinProFacet.consumeLimitForFinPro`, `FinLedger` and `FinClaim` do not check `isBanned` (only `depositToFinPro` has `notBanned`). The backend filters banned users out of batches and signatures.
 6. **Matching Bonus on Gift NFTs.** `LibMarketingLogic._matchingDistribute` checks `earnedByRef` against the threshold and `nftLevel < 4` on the upline's main NFT, but not its type. A Gift NFT of level 4 or above therefore qualifies.
 7. **FinPro refund amount is fixed at signing.** The `FinLedger.requestRefund` signature covers `(sender, productId, positionId, amount, deadline)` and carries no expected position body. Bodies are kept off chain. If a compound into the position (`compoundMarketing`, `recordPassiveCompound`, `reinvest`) lands between signing and execution, the body has changed, but the refund still pays the signed `amount` and marks the position `REFUNDED`.
 8. **Tree root as a buyer.** The root is registered with sponsor 0. Its purchases go through `upgradeRegular`, `reBuy` or AutoBuy (`exists` is true), and `distributeToUser` pays nothing to id 0.
-   - On an AutoBuy or a renewal by term, `_sponsorDistribute` records the whole sponsor share as a freeze under user id 0. `claimFreezes` with any address that has no account resolves to id 0 and sends those freezes to the Token Reserve balance.
-   - On a manual purchase by the root, the share is not frozen. It is reported as `LostProfit` and goes to the dev balance as undistributed.
+   - `_sponsorDistribute` returns nothing for sponsor 0: on any purchase of the root (manual, AutoBuy or renewal by term) the sponsor share stays in the remainder and goes to the dev balance as undistributed. Nothing is frozen or reported for id 0.
 9. **Test code never reaches mainnet.**
-   - `TestingFacet` is not part of the mainnet facet set, and the upgrade cut removes every selector outside that set.
+   - `TestingFacet` is not part of the mainnet facet set, and the upgrade cut removes every selector outside that set. Every writing function of it also reverts `MainnetForbidden` on chain id 56.
    - The repository source holds the mainnet constants.
    - On chain id 56 the code itself accepts only the mainnet DA timing (`LibDaBatch.checkTiming`) and the mainnet NFT terms (`LibMembershipLogic.init`).
 
@@ -2251,7 +2267,7 @@ Notes on the commands:
 |---|---|
 | `test/Admin.ts` | Gift NFT changes, NFT ranges and upper bounds, the diamond ignoring the sanctions list, holder change event, `reduceLimit`, `claimInactive`, default admin transfer |
 | `test/AmlChecks.ts` | `buyChecks`: signature binding, price to the CheckerAML recipient, one payment per purchase id, no fee or marketing |
-| `test/AuditFixes.ts` | Regression tests of pre-audit fixes: ban rules, wallet change and business sale without an NFT, FinLedger passive with user id, `setClaim` once, pool claim and `availableOf`, no diamond allowance to the pool |
+| `test/AuditFixes.ts` | Regression tests of pre-audit fixes: ban rules, wallet change and business sale without an NFT, FinLedger passive with user id, `setClaim` once, pool claim and `availableOf`, no diamond allowance to the pool, the parameter sum with the matching rounded up, the root's sponsor share, the pool and node checks of `UpgradeInit_DAv2`, no accumulative transfer to oneself |
 | `test/CardsPaymasterRWA.ts` | Deposits, signed claims, withdrawal caps and windows, emergency withdrawal |
 | `test/DAO.ts` | Proposals and execution by `SERVICE_ROLE`, voting rules, DAO calls on the diamond |
 | `test/DAv2Breaker.ts` | Adversarial comparison of `SubscriptionSim` with the TypeScript reference model |
@@ -2264,19 +2280,19 @@ Notes on the commands:
 | `test/DAv2RequestPayment.ts` | `payRequest`: signature binding, one payment per request, money to the node |
 | `test/DAv2Sizes.ts` | EIP-170 size of TokenReserveV2, its libraries, reader and node |
 | `test/DAv2TokenReserve.ts` | Random reference-model runs replayed on TokenReserveV2 through `TokenReserveV2Harness` |
-| `test/DAv2TokenReserveDiamond.ts` | TokenReserveV2 with the real diamond: balances, slots and auto sale by role, sale through the income limit and node, loans, promo, switches, diamond callbacks |
+| `test/DAv2TokenReserveDiamond.ts` | TokenReserveV2 with the real diamond: balances, slots and auto sale by role, sale through the income limit and node, the sale minimum, loans, promo, switches, diamond callbacks, no pour while only the predeposit DA exist, the ban, the autobuy after an NFT level drop |
 | `test/EarnLevels.ts` | Personal tree depth set by the DAO, kept by user id |
 | `test/FinCoreInvest.ts` | Claim-spot joins into FinTree by `FINCORE_SIGNER_ROLE` signatures, writer handover |
 | `test/FinPro.ts` | FinPro.sol and FinProNFT: positions, requests and claims, auto-reinvest, refunds, admin and DAO functions, soulbound NFT |
 | `test/FinProMvp.ts` | FinProFacet (consent, limit spend, deposit from balance), FinParams, FinCoreInvestV2, FinLedger (batches, user operations, positions, passive), FinClaim, implementation validity |
 | `test/FinTree.ts` | FinTree initialization, placement identical to the diamond tree, writers, AdminContract resolution |
 | `test/GiftBatch.ts` | `sendGiftBatch` |
-| `test/GiftRaffle.ts` | Raffles end to end with `VRFWrapperMock` and a fixed vector (`test/fixtures/giftRaffleVector.json`) |
+| `test/GiftRaffle.ts` | Raffles end to end with `VRFWrapperMock` and a fixed vector (`test/fixtures/giftRaffleVector.json`), a VRF answer without a number, the gas of a raffle of 100 new vouchers |
 | `test/Marketing.ts` | Sponsor bonus and freezes, tree levels, matching, fees, accumulative share, AutoBuy, unfreeze and freeze claims |
 | `test/Membership.ts` | NFT term, legacy dates, expired NFTs in marketing, purchases after expiry, renewal by term |
 | `test/ParametersStore.ts` | Parameter key store, ranges, update path, getters, migration from the old struct |
 | `test/Payments.ts` | Deposit and withdrawal, `transferAccumulative`, `reduceLimit` |
-| `test/PurchaseGas.ts` | Worst-case NFT purchase gas against the BSC transaction gas cap of 16,777,216 |
+| `test/PurchaseGas.ts` | Worst-case NFT purchase gas against the BSC transaction gas cap of 16,777,216, also for a DA subscriber's upgrade |
 | `test/Roles.ts` | `utils/roles.ts` against the role getters of the contracts |
 | `test/Signatures.ts` | Signed voucher and gift transfers, business sale; deadline as a one-time nonce |
 | `test/UserIds.ts` | `UserCreated` events and `emitUserIds` |

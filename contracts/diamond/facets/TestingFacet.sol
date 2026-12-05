@@ -9,13 +9,21 @@ import {LibMembershipLogic} from "../libraries/LibMembershipLogic.sol";
 
 /// @title TestingFacet
 /// @notice Test helpers that write diamond state directly; test networks only.
-/// @dev Most functions have no access control.
+/// @dev Most functions have no access control; every function that writes reverts on BSC mainnet.
 contract TestingFacet {
     error LimitNotLower(uint256 limit, uint256 newLimit);
+    error MainnetForbidden();
+
+    uint256 private constant BSC_MAINNET = 56;
+
+    modifier notMainnet() {
+        if (block.chainid == BSC_MAINNET) revert MainnetForbidden();
+        _;
+    }
 
     /// @notice Lowers the caller's own income limit to `newLimit`; no money moves.
     /// @dev Emits FinProLimitConsumed with batch id 0 and `payed` equal to the decrease.
-    function lowerOwnLimit(uint256 newLimit) external {
+    function lowerOwnLimit(uint256 newLimit) external notMainnet {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         uint64 userId = ms.identity.userToId[msg.sender];
         if (userId == 0) revert LibErrors.UserNotExists();
@@ -28,7 +36,7 @@ contract TestingFacet {
 
     /// @notice Sets the end of the NFT term of `user`; 0 falls back to the legacy date.
     /// @dev Callable by `user` or the diamond owner. Emits MembershipRenewed with reason TEST.
-    function setExpiry(address user, uint64 expiresAt) external {
+    function setExpiry(address user, uint64 expiresAt) external notMainnet {
         uint64 userId = LibMarketingStorage.marketingStorage().identity.userToId[user];
         if (userId == 0) revert LibErrors.UserNotExists();
         if (msg.sender != user && msg.sender != LibDiamond.contractOwner()) revert LibErrors.NotOwnerOrUser();
@@ -36,19 +44,19 @@ contract TestingFacet {
     }
 
     /// @notice Registers `user` in the tree under `referal`.
-    function registerUser(address user, address referal) external {
+    function registerUser(address user, address referal) external notMainnet {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         LibMarketingLogic.register(ms, user, ms.identity.userToId[referal], false);
     }
 
     /// @notice Sets the income limit of `user`.
-    function setLimit(address user, uint256 limit) external {
+    function setLimit(address user, uint256 limit) external notMainnet {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         ms.users[ms.identity.userToId[user]].limit = limit;
     }
 
     /// @notice Adds to the balance and the accumulative balance of `user`.
-    function addBalance(address user, uint256 regular, uint256 accumulative) external {
+    function addBalance(address user, uint256 regular, uint256 accumulative) external notMainnet {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         LibTypes.User storage userStruct = ms.users[ms.identity.userToId[user]];
         userStruct.balance += regular;
@@ -56,7 +64,7 @@ contract TestingFacet {
     }
 
     /// @notice Sets the balance and the accumulative balance of `user`.
-    function setBalance(address user, uint256 regular, uint256 accumulative) external {
+    function setBalance(address user, uint256 regular, uint256 accumulative) external notMainnet {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         LibTypes.User storage userStruct = ms.users[ms.identity.userToId[user]];
         userStruct.balance = regular;
@@ -69,7 +77,7 @@ contract TestingFacet {
     }
 
     /// @notice Replaces the contract addresses stored in the diamond.
-    function setContracts(LibTypes.Contracts calldata contracts) external {
+    function setContracts(LibTypes.Contracts calldata contracts) external notMainnet {
         LibDiamond.DiamondStorage storage ds = LibDiamond.diamondStorage();
         ds.contracts = contracts;
     }

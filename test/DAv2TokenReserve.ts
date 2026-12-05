@@ -103,8 +103,9 @@ async function replay(seed: number, users: number, days: number, outageRate = 0.
         case "enable":
         case "topUp":
         case "withdraw":
-        case "sell":
           return act(c.method, [a[2]]);
+        case "sell":
+          return act("sell", [a[2], 0n]); // no minimum: the reference has none
         case "cancel":
         case "claimPromo":
         case "claim":

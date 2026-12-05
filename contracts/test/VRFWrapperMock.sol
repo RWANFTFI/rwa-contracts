@@ -45,11 +45,20 @@ contract VRFWrapperMock {
 
     /// the answer: rawFulfillRandomWords on the requester with its gas limit; a failed callback is not repeated
     function fulfill(uint256 requestId, uint256 word) external returns (bool success) {
+        uint256[] memory words = new uint256[](1);
+        words[0] = word;
+        return _fulfill(requestId, words);
+    }
+
+    /// an answer with any list of numbers, an empty one too
+    function fulfillWords(uint256 requestId, uint256[] calldata words) external returns (bool success) {
+        return _fulfill(requestId, words);
+    }
+
+    function _fulfill(uint256 requestId, uint256[] memory words) private returns (bool success) {
         Request memory r = requests[requestId];
         require(r.consumer != address(0), "request not found");
         delete requests[requestId];
-        uint256[] memory words = new uint256[](1);
-        words[0] = word;
         uint256 gasBefore = gasleft();
         (success, ) = r.consumer.call{gas: r.callbackGasLimit}(
             abi.encodeWithSignature("rawFulfillRandomWords(uint256,uint256[])", requestId, words)

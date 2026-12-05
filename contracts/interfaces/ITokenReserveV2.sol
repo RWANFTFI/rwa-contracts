@@ -58,6 +58,12 @@ interface ITokenReserveV2 {
     error WrongTiming();
     /// @notice The NFT term ran out: no purchase, autobuy, top-up, promo or new loan until a renewal.
     error MembershipExpired();
+    /// @notice The manual sale would credit the diamond balance with less than the caller's minimum.
+    error ToBalanceBelowMin(uint256 toBalance, uint256 minToBalance);
+    /// @notice Only the predeposit DA exist: a pour would raise the price of DA nobody holds.
+    error NoHolders();
+    /// @notice The account is banned in the diamond.
+    error UserBanned();
 
     /// @notice A slot bought for its subscribers on a DA day.
     /// @param total USDT of the day
@@ -95,7 +101,7 @@ interface ITokenReserveV2 {
     /// @notice Returns the pool money: USDT behind DA, loans out included, autobuy budgets excluded.
     function liquidity() external view returns (uint256);
 
-    /// @notice Adds USDT of the caller to the pool without minting DA; the node only.
+    /// @notice Adds USDT of the caller to the pool without minting DA; the node only, once DA beyond the predeposit exist.
     function addLiquidity(uint256 amount) external;
 
     /// @notice Starts a new limit from the NFT price at once; the diamond calls it after an upgrade or a manual rebuy.

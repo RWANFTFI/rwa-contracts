@@ -16,6 +16,8 @@ interface IViewFacet {
     function getUserAddressById(uint64 id) external view returns(address);
     /// @notice Returns the account id of `user`; 0 if none.
     function getUserIdByAddress(address user) external view returns(uint64);
+    /// @notice Returns the account id of `user`, 0 if none, and whether the account is banned.
+    function getUserIdAndBan(address user) external view returns (uint64 userId, bool banned);
     /// @notice Returns the DAO address.
     function getDaoAddress() external view returns(address);
     /// @notice Returns the contract addresses stored in the diamond.
