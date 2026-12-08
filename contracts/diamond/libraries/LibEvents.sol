@@ -101,7 +101,7 @@ library LibEvents {
     /// @param id Product id for FINPRO_PRODUCT, 0 for other kinds
     /// @param value New address; 0 closes the way where the setter allows it
     event AddressUpdated(LibTypes.AddressKind indexed kind, uint256 indexed id, address value);
-    /// @notice A user switch changed: AutoBuy, renewal by term, FinPro consent.
+    /// @notice A user switch changed: AutoBuy, FinPro consent (the renewal by term emits AutoRenewSet).
     event UserFlagSet(uint64 indexed userId, LibTypes.UserFlag indexed flag, bool value);
     /// @notice A payment by backend signature; fields by `kind` below.
     /// @dev CHECKS and FINPRO_DEPOSIT lower `userId`'s balance by `amount`; DAO_REQUEST does not change any balance.
@@ -195,6 +195,10 @@ library LibEvents {
         LibTypes.RenewReason reason
     );
     event AutoRenewSkipped(uint64 indexed userId, LibTypes.RenewSkip reason);
+    /// @notice The user turned the renewal by term on with a confirmed price, or off (level, type and price 0).
+    /// @param level NFT level the price is confirmed for; a renewal needs the NFT still at this level and type
+    /// @param maxPrice The highest price a renewal may take; a higher current price skips the renewal
+    event AutoRenewSet(uint64 indexed userId, bool enabled, uint32 level, LibTypes.TypeNFT typeNft, uint256 maxPrice);
     /// @notice Emitted once by UpgradeInit_Membership: legacy expiry dates for NFTs without an own term, the terms
     /// (seconds) and their DAO ranges.
     event MembershipInitialized(

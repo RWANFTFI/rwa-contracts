@@ -742,7 +742,8 @@ library LibMarketingLogic {
         return LibMembershipLogic.isActive(userId) ? active : LibTypes.RenewReason.AFTER_EXPIRY;
     }
 
-    /// @dev Rebuys the current NFT from the balance: AutoBuy on, or renewal on if expired; never inside an AutoBuy.
+    /// @dev Rebuys the current NFT from the balance: AutoBuy on, or renewal on with the current price within the
+    /// confirmed one if expired; never inside an AutoBuy.
     /// @return bought Whether the AutoBuy happened
     /// @return left Limit after the purchase, net of the freezes it released; can be 0
     function _tryAutoBuy(
@@ -755,7 +756,11 @@ library LibMarketingLogic {
         LibTypes.UserTokenInfo memory buyerInfo = LibResolverLogic.getUserTokenInfo(userId);
         if (buyerInfo.isDisabled) return (false, 0);
         bool expired = !LibMembershipLogic.isActive(userId);
-        if (expired ? !LibMembershipLogic.autoRenewOn(userId) : !ms.users[userId].autoBuyEnabled) return (false, 0);
+        if (expired) {
+            if (!LibMembershipLogic.autoRenewOn(userId)) return (false, 0);
+            (bool priceOk, ) = LibMembershipLogic.checkRenewPrice(userId, buyerInfo);
+            if (!priceOk) return (false, 0);
+        } else if (!ms.users[userId].autoBuyEnabled) return (false, 0);
         if (
             !LibPaymentLogic.paymentForToken(
                 ms,
@@ -787,7 +792,8 @@ library LibMarketingLogic {
         );
     }
 
-    /// @dev Renews expired NFTs as AutoBuys; a user failing a condition is skipped with AutoRenewSkipped.
+    /// @dev Renews expired NFTs as AutoBuys; a user failing a condition is skipped with AutoRenewSkipped, nothing of
+    /// theirs changes.
     function autoRenewExpired(uint64[] calldata userIds) internal {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         LibParametersStorage.ParametersStorage storage ps = LibParametersStorage.parametersStorage();
@@ -813,6 +819,8 @@ library LibMarketingLogic {
         if (info.typeNft != LibTypes.TypeNFT.REGULAR) return (false, LibTypes.RenewSkip.GIFT, info);
         if (info.isDisabled) return (false, LibTypes.RenewSkip.LEVEL_CLOSED, info);
         if (ms.users[userId].autoBuys == 0) return (false, LibTypes.RenewSkip.NO_ATTEMPTS, info);
+        (bool priceOk, LibTypes.RenewSkip priceSkip) = LibMembershipLogic.checkRenewPrice(userId, info);
+        if (!priceOk) return (false, priceSkip, info);
         if (!LibPaymentLogic.paymentForToken(ms, ps, userId, info.price, new uint256[](0), info.level, LibTypes.VoucherAction.REBUY))
             return (false, LibTypes.RenewSkip.LOW_BALANCE, info);
         paid = true;

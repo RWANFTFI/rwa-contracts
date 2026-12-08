@@ -240,7 +240,7 @@ describe("Personal depth of the tree distribution", function () {
   /// AutoBuy and the renewal by term on, the balance for two rebuys of the level
   async function readyToRebuy(f: any, user: any) {
     await f.account.connect(user).toggleAutoBuy({ value: f.txFee });
-    await f.account.connect(user).setAutoRenew(true, { value: f.txFee });
+    await f.account.connect(user).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee });
     await f.testing.addBalance(user, (f.price as bigint) * 2n, 0);
   }
   const rebought = (r: any, user: string) =>

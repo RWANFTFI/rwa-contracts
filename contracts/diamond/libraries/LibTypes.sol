@@ -428,7 +428,16 @@ library LibTypes {
         GIFT, // a gift renews only by a purchase of a regular NFT
         LEVEL_CLOSED, // DAO closed the level for purchases
         NO_ATTEMPTS, // no AutoBuy left
-        LOW_BALANCE // the balance does not cover the current level price
+        LOW_BALANCE, // the balance does not cover the current level price
+        PRICE_NOT_CONFIRMED, // no price confirmed for the current level and NFT type (none yet, or the level changed)
+        PRICE_ABOVE_CONFIRMED // the current level price is above the confirmed one
+    }
+
+    /// the user's consent to a renewal by term: valid while the NFT keeps `level` and `typeNft`
+    struct RenewConsent {
+        uint32 level;
+        TypeNFT typeNft;
+        uint256 maxPrice; // the highest price the renewal may take from the balance
     }
 
     // Event kinds: one event per shape, the kind tells what happened
@@ -445,7 +454,7 @@ library LibTypes {
     /// what UserFlagSet switched
     enum UserFlag {
         AUTO_BUY, // toggleAutoBuy
-        AUTO_RENEW, // setAutoRenew
+        AUTO_RENEW, // not emitted any more: setAutoRenew emits AutoRenewSet; kept for the numbering
         FINPRO_CONSENT // approveFinPro, revokeFinPro
     }
 

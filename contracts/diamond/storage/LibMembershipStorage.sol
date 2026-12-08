@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+import {LibTypes} from "../libraries/LibTypes.sol";
+
 /// @title LibMembershipStorage
 /// @notice Diamond storage for the NFT term (membership expiry).
 /// @dev Own fixed slot; append new fields only, never reorder. The term lengths are DAO parameters
@@ -17,6 +19,9 @@ library LibMembershipStorage {
         uint64 legacyRegularDeadline;
         /// membership init time + 1 year: gifts activated without an own term; written once
         uint64 legacyGiftDeadline;
+        /// user id => the price the user agreed to pay for a renewal by term, for the NFT level and type it was given
+        /// for; set by setAutoRenew(true), deleted by setAutoRenew(false)
+        mapping(uint64 => LibTypes.RenewConsent) renewConsent;
     }
 
     function membershipStorage() internal pure returns (MembershipStorage storage s) {

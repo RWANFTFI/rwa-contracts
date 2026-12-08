@@ -4,7 +4,6 @@ import { ethers } from "hardhat";
 import { parseEther } from "ethers";
 import { deployFixture } from "./utils/deployFixture";
 import { depositSigned, getSelectors } from "./utils/testHelpers";
-import { UserFlag } from "./utils/testTypes";
 
 // NFT term: the term of a regular NFT from every purchase and of a gift from its activation, the legacy dates, the
 // marketing that sees an expired NFT as one with the limit 0, the purchases after the expiry, the renewal by term (the
@@ -17,7 +16,8 @@ const REGULAR_TERM = 1095 * DAY;
 const SLOT = 10 * 60;
 const [REGULAR, GIFT] = [1, 2]; // LibTypes.TypeNFT
 const Reason = { PURCHASE: 0, REBUY: 1, UPGRADE: 2, AUTO_BUY: 3, AUTO_RENEW: 4, AFTER_EXPIRY: 5, GIFT_ACTIVATION: 6, TEST: 7 };
-const Skip = { NO_NFT: 0, BANNED: 1, ACTIVE: 2, DISABLED: 3, GIFT: 4, LEVEL_CLOSED: 5, NO_ATTEMPTS: 6, LOW_BALANCE: 7 };
+const Skip = { NO_NFT: 0, BANNED: 1, ACTIVE: 2, DISABLED: 3, GIFT: 4, LEVEL_CLOSED: 5, NO_ATTEMPTS: 6, LOW_BALANCE: 7, PRICE_NOT_CONFIRMED: 8, PRICE_ABOVE_CONFIRMED: 9 };
+const NFT_PRICE = 0; // LibTypes.NftField.Price
 const Action = { DISTRIBUTION: 0, MATCHING: 1, SPONSOR: 2, UNFREEZE: 5 };
 const [REGULAR_TERM_FIELD, GIFT_TERM_FIELD] = [42, 43]; // LibTypes.ParameterField
 const LEVEL = 5; // 550 USDT, Matching from level 4
@@ -301,7 +301,9 @@ describe("NFT term", function () {
     await expect(first(f, f.users[2], LEVEL, sponsor)).emit(f.marketing, "Frozen");
 
     // the renewal on: renewed inside the accrual, the term written before the payment
-    await expect(f.account.connect(sponsor).setAutoRenew(true, { value: f.txFee })).emit(f.account, "UserFlagSet").withArgs(id, UserFlag.AUTO_RENEW, true);
+    await expect(f.account.connect(sponsor).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee }))
+      .emit(f.account, "AutoRenewSet")
+      .withArgs(id, true, LEVEL, REGULAR, ethers.MaxUint256);
     const autoBuys = (await f.view.getUser(sponsor)).autoBuys;
     const tx = await first(f, f.users[3], LEVEL, sponsor);
     const events = logs(f, await tx.wait());
@@ -343,11 +345,11 @@ describe("NFT term", function () {
     await chain(f, 7);
     const u = f.users;
     const ids = await Promise.all([1, 2, 3, 4, 5, 6, 7].map((i) => idOf(f, u[i])));
-    for (const i of [1, 2, 3, 4, 5, 6, 7]) await account.connect(u[i]).setAutoRenew(true, { value: txFee });
+    for (const i of [1, 2, 3, 4, 5, 6, 7]) await account.connect(u[i]).setAutoRenew(true, ethers.MaxUint256, { value: txFee });
     const price = (await f.parameters.getRegular(LEVEL)).price;
     for (const i of [1, 3, 5, 6, 7]) await testing.setBalance(u[i], price * 10n, 0);
     for (const i of [1, 3, 4, 5, 6, 7]) await expire(f, u[i]);
-    await account.connect(u[3]).setAutoRenew(false, { value: txFee }); // 3: off
+    await account.connect(u[3]).setAutoRenew(false, 0, { value: txFee }); // 3: off
     await testing.setBalance(u[4], price - 1n, 0); // 4: short of the price
     await f.daoFacet.connect(await daoSigner(f)).setBanStatus(u[6], true); // 6: banned
     await depositSigned(f.payment, f.signer, u[20], parseEther("1"), txFee); // no NFT
@@ -380,10 +382,111 @@ describe("NFT term", function () {
     // a gift never renews this way
     await f.adminFacet.connect(f.admin).mintGiftNFT([{ level: GIFT_LEVEL, recipients: [{ recipient: u[21], amount: 1 }] }]);
     await f.resolver.connect(u[21]).activateGift(2n, f.deployer, { value: txFee });
-    await account.connect(u[21]).setAutoRenew(true, { value: txFee });
+    await account.connect(u[21]).setAutoRenew(true, ethers.MaxUint256, { value: txFee });
     await expire(f, u[21]);
     const giftId = await idOf(f, u[21]);
     await expect(serviceFacet.connect(service).autoRenewExpired([giftId])).emit(serviceFacet, "AutoRenewSkipped").withArgs(giftId, Skip.GIFT);
+  });
+
+  it("Renewal price: the batch renews at the current price up to the confirmed one; above it or after a level change skips and keeps everything", async function () {
+    const f = await loadFixture(world);
+    const { serviceFacet, service, account, txFee } = f;
+    await chain(f, 1);
+    await first(f, f.users[2], LEVEL, f.deployer); // not under the user: its renewal freezes no bonus of the user
+    const [user, other] = [f.users[1], f.users[2]];
+    const [id, otherId] = [await idOf(f, user), await idOf(f, other)];
+    const price = (await f.parameters.getRegular(LEVEL)).price;
+    const dao = await daoSigner(f);
+    const setPrice = (level: number, value: bigint) => f.parameters.connect(dao).changeNFT(level, [{ field: NFT_PRICE, value }]);
+    await f.testing.setBalance(user, price * 10n, 0);
+    await f.testing.setBalance(other, price * 10n, 0);
+
+    // on: the price confirmed for the current level and type, any value accepted
+    await expect(account.connect(user).setAutoRenew(true, price, { value: txFee })).emit(account, "AutoRenewSet").withArgs(id, true, LEVEL, REGULAR, price);
+    expect([...(await account.autoRenewPriceOf(id))]).deep.eq([BigInt(LEVEL), BigInt(REGULAR), price]);
+    await account.connect(other).setAutoRenew(true, ethers.MaxUint256, { value: txFee });
+
+    // the price went up: skipped, nothing taken or changed; the other user of the batch renews
+    await setPrice(LEVEL, price + parseEther("1"));
+    await expire(f, user);
+    await expire(f, other);
+    await f.testing.setLimit(user, parseEther("2"));
+    const before = await f.view.getUser(user);
+    const end = await expiryOf(f, user);
+    const tx = serviceFacet.connect(service).autoRenewExpired([id, otherId]);
+    await expect(tx).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_ABOVE_CONFIRMED);
+    await expect(tx).emit(serviceFacet, "MembershipRenewed").withArgs(otherId, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
+    const after = await f.view.getUser(user);
+    expect([after.balance, after.limit, after.autoBuys]).deep.eq([before.balance, before.limit, before.autoBuys]);
+    expect(await expiryOf(f, user)).eq(end);
+    expect(await account.isMembershipActive(id)).eq(false);
+
+    // the price back to the confirmed one: renews at it
+    await setPrice(LEVEL, price);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
+    expect((await f.view.getUser(user)).balance).eq(before.balance - price);
+
+    // up again, then the user confirms the new price: renews at it
+    const higher = price + parseEther("50");
+    await setPrice(LEVEL, higher);
+    await expire(f, user);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_ABOVE_CONFIRMED);
+    await account.connect(user).setAutoRenew(true, higher, { value: txFee });
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
+    expect((await f.view.getUser(user)).balance).eq(before.balance - price - higher);
+
+    // the price went down below the confirmed one: renews at the lower current price
+    await setPrice(LEVEL, price);
+    await expire(f, user);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
+    expect((await f.view.getUser(user)).balance).eq(before.balance - price - higher - price);
+
+    // an upgrade: the consent of the old level does not count, even an unlimited one; a new confirmation renews
+    await account.connect(user).setAutoRenew(true, ethers.MaxUint256, { value: txFee });
+    await f.testing.setBalance(user, parseEther("100000"), 0);
+    await f.marketing.connect(user).upgradeRegular(LEVEL + 1, [], { value: txFee });
+    await expire(f, user);
+    const upBefore = await f.view.getUser(user);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_NOT_CONFIRMED);
+    const upAfter = await f.view.getUser(user);
+    expect([upAfter.balance, upAfter.limit, upAfter.autoBuys]).deep.eq([upBefore.balance, upBefore.limit, upBefore.autoBuys]);
+    const upPrice = (await f.parameters.getRegular(LEVEL + 1)).price;
+    await expect(account.connect(user).setAutoRenew(true, upPrice, { value: txFee })).emit(account, "AutoRenewSet").withArgs(id, true, LEVEL + 1, REGULAR, upPrice);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL + 1, REGULAR, anyId(), Reason.AUTO_RENEW);
+
+    // a lower level bought after the expiry: the same, the old consent does not count
+    await expire(f, user);
+    await f.marketing.connect(user).upgradeRegular(2, [], { value: txFee });
+    await expire(f, user);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_NOT_CONFIRMED);
+
+    // off: the consent is deleted, the price ignored
+    await expect(account.connect(user).setAutoRenew(false, 123, { value: txFee })).emit(account, "AutoRenewSet").withArgs(id, false, 0, 0, 0);
+    expect([...(await account.autoRenewPriceOf(id))]).deep.eq([0n, 0n, 0n]);
+  });
+
+  it("Renewal price inside an accrual: above the confirmed price the expired is not renewed and nothing is taken; after a new confirmation it is", async function () {
+    const f = await loadFixture(world);
+    await chain(f, 1);
+    const sponsor = f.users[1];
+    const id = await idOf(f, sponsor);
+    const price = (await f.parameters.getRegular(LEVEL)).price;
+    await f.testing.setBalance(sponsor, price * 5n, 0);
+    await f.account.connect(sponsor).setAutoRenew(true, price - 1n, { value: f.txFee });
+    await expire(f, sponsor);
+    const before = await f.view.getUser(sponsor);
+    const tx = await first(f, f.users[2], LEVEL, sponsor);
+    const events = logs(f, await tx.wait());
+    expect(events.some((e: any) => e.name === "MembershipRenewed" && e.args.userId === id)).eq(false);
+    expect(events.some((e: any) => e.name === "Frozen" && e.args.user === sponsor.address)).eq(true);
+    const after = await f.view.getUser(sponsor);
+    expect([after.balance, after.limit, after.autoBuys]).deep.eq([before.balance, before.limit, before.autoBuys]);
+
+    await f.account.connect(sponsor).setAutoRenew(true, price, { value: f.txFee });
+    await expect(first(f, f.users[3], LEVEL, sponsor))
+      .emit(f.marketing, "MembershipRenewed")
+      .withArgs(id, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
+    expect((await f.view.getUser(sponsor)).autoBuys).eq(before.autoBuys - 1n);
   });
 
   it("A wallet change keeps the term and the renewal; the test method only for the user or the diamond owner", async function () {
@@ -391,11 +494,12 @@ describe("NFT term", function () {
     await chain(f, 1);
     const user = f.users[1];
     const id = await idOf(f, user);
-    await f.account.connect(user).setAutoRenew(true, { value: f.txFee });
+    await f.account.connect(user).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee });
     const end = await expiryOf(f, user);
     await f.daoFacet.connect(await daoSigner(f)).changeWallet(f.users[25], user);
     expect(await f.account.getExpiry(id)).eq(end);
     expect(await f.account.autoRenewOf(id)).eq(true);
+    expect((await f.account.autoRenewPriceOf(id)).maxPrice).eq(ethers.MaxUint256);
 
     await expect(f.testing.connect(f.users[2]).setExpiry(f.users[25], 1)).revertedWithCustomError(f.testing, "NotOwnerOrUser");
     await expect(f.testing.connect(f.users[25]).setExpiry(f.users[25], 12345))
@@ -497,7 +601,7 @@ describe("NFT term", function () {
     const user = f.users[1];
     const id = await idOf(f, user);
     const price = (await f.parameters.getRegular(LEVEL)).price;
-    await f.account.connect(user).setAutoRenew(true, { value: f.txFee });
+    await f.account.connect(user).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee });
     await f.testing.setBalance(user, price * 3n, 0);
     await expire(f, user);
     const autoBuys = (await f.view.getUser(user)).autoBuys;
@@ -540,7 +644,7 @@ describe("NFT term", function () {
         await f.account.connect(u).toggleAutoBuy({ value: f.txFee });
       }
       if (renewal) {
-        await f.account.connect(x).setAutoRenew(true, { value: f.txFee });
+        await f.account.connect(x).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee });
         await expire(f, x);
       }
       const [idx, idy] = [await idOf(f, x), await idOf(f, y)];
@@ -619,7 +723,7 @@ describe("NFT term", function () {
     expect((await f.view.getUser(holder)).autoBuys).eq(0);
     await f.testing.setBalance(holder, parseEther("100000"), 0);
     await f.account.connect(holder).toggleAutoBuy({ value: f.txFee });
-    await f.account.connect(holder).setAutoRenew(true, { value: f.txFee });
+    await f.account.connect(holder).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee });
 
     const noPurchase = async (buyer: any, sponsor: any) => {
       const events = logs(f, await (await first(f, buyer, LEVEL, sponsor)).wait());

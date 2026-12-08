@@ -223,7 +223,7 @@ This part of the EIP-2535 diamond (`contracts/diamond`) keeps user accounts, the
 | Component | Path | Role in this part |
 |---|---|---|
 | `MarketingFacet` | `contracts/diamond/facets/MarketingFacet.sol` | `buyNFT`, `upgradeRegular`, `upgradeGift`, `reBuy` |
-| `AccountFacet` | `contracts/diamond/facets/AccountFacet.sol` | `sellBusiness`, `toggleAutoBuy`, `tryUnfreeze`, `setAutoRenew`, term getters |
+| `AccountFacet` | `contracts/diamond/facets/AccountFacet.sol` | `sellBusiness`, `toggleAutoBuy`, `tryUnfreeze`, `setAutoRenew`, term and renewal consent getters |
 | `ResolverFacet` | `contracts/diamond/facets/ResolverFacet.sol` | Gift activation and transfers, NFT info, NFT steps of purchases (`onlySelf`) |
 | `ServiceFacet` | `contracts/diamond/facets/ServiceFacet.sol` | Backend batches: `claimFreezes`, `autoRenewExpired`, `withdrawAccumulative`, `depositToUser`, `emitUserIds` |
 | `AdminFacet` | `contracts/diamond/facets/AdminFacet.sol` | Gift and Ambassador NFT minting, txFee, holder claims |
@@ -561,7 +561,7 @@ AutoBuy rebuys the user's current regular level at its current price. It is paid
 - not already inside an AutoBuy: the uplines of an AutoBuy are paid with `autoBuy = true`, which blocks nested AutoBuys and freezes their sponsor overflow instead;
 - `autoBuys > 0`;
 - the level is not disabled;
-- for an active NFT, `autoBuyEnabled` (`toggleAutoBuy`, event `UserFlagSet(AUTO_BUY)`); for an expired NFT, the renewal flag (`setAutoRenew`);
+- for an active NFT, `autoBuyEnabled` (`toggleAutoBuy`, event `UserFlagSet(AUTO_BUY)`); for an expired NFT, the renewal flag (`setAutoRenew`) and the renewal consent (see Renewal by term below);
 - the payment succeeds.
 
 **Effect** (`_autoBuy`):
@@ -612,9 +612,10 @@ The rest of the old term is dropped. A term of 0 reverts `NoMembershipTerm`. A D
 Other modules read `isMembershipActive` / `getExpiry` (TokenReserveV2, FinLedger, FinCoreInvestV2). A manual purchase after expiry uses reason `AFTER_EXPIRY`.
 
 **Renewal by term:**
-- `setAutoRenew(bool)` sets the user's flag (`UserFlagSet(AUTO_RENEW)`);
-- an accrual renews the NFT through AutoBuy (above);
-- `ServiceFacet.autoRenewExpired(userIds)` renews each user or emits `AutoRenewSkipped(userId, reason)`. The checks run in this order: `NO_NFT`, `BANNED`, `ACTIVE`, `DISABLED` (flag off), `GIFT`, `LEVEL_CLOSED`, `NO_ATTEMPTS`, `LOW_BALANCE`.
+- `setAutoRenew(bool enabled, uint256 maxPrice)` sets the user's flag. On, it also stores the renewal consent in `LibMembershipStorage.renewConsent`: the current NFT level and type and `maxPrice`, the highest price the user agrees to pay (not checked against the current price). Off, it deletes the consent. Event `AutoRenewSet(userId, enabled, level, typeNft, maxPrice)`; `UserFlag.AUTO_RENEW` is no longer emitted and stays in the enum for the numbering. `autoRenewPriceOf(userId)` reads the consent;
+- a renewal runs only while the NFT keeps the level and type of the consent and the current level price is at most `maxPrice` (`LibMembershipLogic.checkRenewPrice`); it takes the current price. A level change (upgrade, another level bought after expiry, gift to regular) needs a new confirmation;
+- an accrual renews the NFT through AutoBuy (above), with the same price check and no skip event;
+- `ServiceFacet.autoRenewExpired(userIds)` renews each user or emits `AutoRenewSkipped(userId, reason)`. The checks run in this order: `NO_NFT`, `BANNED`, `ACTIVE`, `DISABLED` (flag off), `GIFT`, `LEVEL_CLOSED`, `NO_ATTEMPTS`, `PRICE_NOT_CONFIRMED` (no consent for the current level and type), `PRICE_ABOVE_CONFIRMED`, `LOW_BALANCE`. A skipped user keeps the balance, AutoBuy attempts, term and limit; the batch does not revert.
 
 Each renewal uses one AutoBuy attempt, runs the full split, and writes a full new limit.
 
@@ -629,8 +630,8 @@ Each renewal uses one AutoBuy attempt, runs the full split, and writes a full ne
 | `LostProfit(user, amount, reason)` | Missed share: `DEEP`, `LIMIT`, `FROZEN`, `ACCUMULATIVE`, `MATCHING`, `DA_LIMIT` |
 | `Frozen`, `Unfrozen`, `FreezeClaimed` | Freeze lifecycle |
 | `DevBalanceReplenishment(amount, source)`, `TokenReserveReplenishment(amount)` | Company / Token Reserve ledgers |
-| `MembershipRenewed`, `AutoRenewSkipped` | Term |
-| `UserFlagSet(userId, flag, value)` | `AUTO_BUY`, `AUTO_RENEW` (and FinPro consent) |
+| `MembershipRenewed`, `AutoRenewSkipped`, `AutoRenewSet` | Term, renewal skips, renewal switch with the confirmed price |
+| `UserFlagSet(userId, flag, value)` | `AUTO_BUY` and FinPro consent |
 | `UserBanStatus`, `UserEarnLevelsChanged` | DAO account settings |
 | `WalletAddressSwapped`, `BusinessSold` | The id moved to a new wallet |
 | `GiftGranted`, `GiftActivated`, `AmbassadorGranted`, `AmbassadorRevoked` | Gift and Ambassador NFTs |

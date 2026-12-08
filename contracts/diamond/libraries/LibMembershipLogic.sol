@@ -60,12 +60,40 @@ library LibMembershipLogic {
         emit LibEvents.MembershipRenewed(userId, tokenId, level, typeNft, expiresAt, reason);
     }
 
-    /// @dev Caller's own switch of renewal when the term runs out.
-    function setAutoRenew(bool enabled) internal {
+    /// @dev The renewal consent of `userId`: level, NFT type and the highest price; zeros without one.
+    function renewConsentOf(uint64 userId) internal view returns (LibTypes.RenewConsent memory) {
+        return LibMembershipStorage.membershipStorage().renewConsent[userId];
+    }
+
+    /// @dev Whether a renewal of `info` (the user's current NFT) is within the user's consent; NO_NFT when it is
+    /// (the value means nothing then), else the reason to skip.
+    function checkRenewPrice(
+        uint64 userId,
+        LibTypes.UserTokenInfo memory info
+    ) internal view returns (bool ok, LibTypes.RenewSkip reason) {
+        LibTypes.RenewConsent storage c = LibMembershipStorage.membershipStorage().renewConsent[userId];
+        if (c.level != info.level || c.typeNft != info.typeNft) return (false, LibTypes.RenewSkip.PRICE_NOT_CONFIRMED);
+        if (info.price > c.maxPrice) return (false, LibTypes.RenewSkip.PRICE_ABOVE_CONFIRMED);
+        return (true, LibTypes.RenewSkip.NO_NFT);
+    }
+
+    /// @dev Caller's own switch of renewal when the term runs out. On: confirms `maxPrice` for the current NFT level
+    /// and type, any value (no check against the current price); a new call confirms again. Off: deletes the consent,
+    /// `maxPrice` is ignored.
+    function setAutoRenew(bool enabled, uint256 maxPrice) internal {
         uint64 userId = LibMarketingStorage.marketingStorage().identity.userToId[msg.sender];
         if (userId == 0) revert LibErrors.UserNotExists();
-        LibMembershipStorage.membershipStorage().autoRenew[userId] = enabled;
-        emit LibEvents.UserFlagSet(userId, LibTypes.UserFlag.AUTO_RENEW, enabled);
+        LibMembershipStorage.MembershipStorage storage s = LibMembershipStorage.membershipStorage();
+        s.autoRenew[userId] = enabled;
+        if (!enabled) {
+            delete s.renewConsent[userId];
+            emit LibEvents.AutoRenewSet(userId, false, 0, LibTypes.TypeNFT.NONE, 0);
+            return;
+        }
+        LibResolverStorage.ResolverStorage storage rs = LibResolverStorage.resolverStorage();
+        LibTypes.RegisteredNFT memory nft = rs.registeredTokens[rs.owners[userId]];
+        s.renewConsent[userId] = LibTypes.RenewConsent(nft.level, nft.typeNFT, maxPrice);
+        emit LibEvents.AutoRenewSet(userId, true, nft.level, nft.typeNFT, maxPrice);
     }
 
     /// @dev Test networks only (TestingFacet): sets the term end, 0 restores the legacy date; emits MembershipRenewed

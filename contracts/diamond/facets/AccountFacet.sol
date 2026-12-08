@@ -6,6 +6,7 @@ import {LibMembershipLogic} from "../libraries/LibMembershipLogic.sol";
 import {LibMembershipStorage} from "../storage/LibMembershipStorage.sol";
 import {Modifiers} from "../libraries/Modifiers.sol";
 import {IAccountFacet} from "../interfaces/IAccountFacet.sol";
+import {LibTypes} from "../libraries/LibTypes.sol";
 
 /// @title AccountFacet
 /// @notice The user's own account settings and the NFT term.
@@ -36,11 +37,14 @@ contract AccountFacet is IAccountFacet, Modifiers {
         LibMarketingLogic.tryUnfreeze();
     }
 
-    /// @notice Turns the caller's renewal by term on or off.
+    /// @notice Turns the caller's renewal by term on with a confirmed price, or off.
     /// @dev An expired NFT is then renewed by an AutoBuy of the same level from the balance (backend batch or the next
-    /// accrual); it uses one AutoBuy attempt and sets a full new limit, the old one is not carried over.
-    function setAutoRenew(bool enabled) external payable notBanned payFee {
-        LibMembershipLogic.setAutoRenew(enabled);
+    /// accrual); it uses one AutoBuy attempt and sets a full new limit, the old one is not carried over. The renewal
+    /// runs only while the NFT keeps the level and type it had at the call and its current price is at most
+    /// `maxPrice`; else it is skipped and nothing is taken. A change of the level needs a new call.
+    /// @param maxPrice The highest price the caller agrees to pay for a renewal; not checked; ignored when off
+    function setAutoRenew(bool enabled, uint256 maxPrice) external payable notBanned payFee {
+        LibMembershipLogic.setAutoRenew(enabled, maxPrice);
     }
 
     /// @inheritdoc IAccountFacet
@@ -56,6 +60,12 @@ contract AccountFacet is IAccountFacet, Modifiers {
     /// @notice Returns whether renewal by term is on for `userId`.
     function autoRenewOf(uint64 userId) external view returns (bool) {
         return LibMembershipLogic.autoRenewOn(userId);
+    }
+
+    /// @notice Returns the renewal consent of `userId`: the NFT level and type the price is confirmed for and the
+    /// price; zeros without one.
+    function autoRenewPriceOf(uint64 userId) external view returns (LibTypes.RenewConsent memory) {
+        return LibMembershipLogic.renewConsentOf(userId);
     }
 
     /// @notice Returns the term ends used for NFTs that have no own term.

@@ -1,0 +1,25 @@
+{
+  "struct": "LibTypes.RenewConsent",
+  "numberOfBytes": "64",
+  "inArray": false,
+  "members": [
+    {
+      "label": "level",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint32"
+    },
+    {
+      "label": "typeNft",
+      "slot": "0",
+      "offset": 4,
+      "type": "enum LibTypes.TypeNFT"
+    },
+    {
+      "label": "maxPrice",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint256"
+    }
+  ]
+}
