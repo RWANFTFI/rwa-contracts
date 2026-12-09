@@ -345,6 +345,10 @@ The id-keyed state goes with the id. Wallet-held tokens stay on the old wallet: 
 - The signature covers `SellBusiness(sender, newOwner, deadline)`.
 - `BusinessSaleFee` is debited from the seller's `balance` (not the accumulative one) and credited to `tokenReserveBalance`.
 - No payment between buyer and seller happens on chain.
+- The account moves to a new owner, so the seller's switches that spend the balance on NFT purchases are turned off:
+  AutoBuy (`UserFlagSet(AUTO_BUY, false)`) and the renewal by term with its consent (`LibMembershipLogic.resetAutoRenew`,
+  `AutoRenewSet(userId, false, 0, 0, 0)`), each event only if the switch was on. The FinPro consent, the DA autobuy
+  budget, the term and the personal depth stay. `changeWallet` keeps all of them.
 
 Events: `WalletAddressSwapped(old, new)` or `BusinessSold(old, new)`.
 

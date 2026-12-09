@@ -3,7 +3,7 @@ import { expect } from "chai";
 import { ethers } from "hardhat";
 import { parseEther } from "ethers";
 import { deployFixture } from "./utils/deployFixture";
-import { depositSigned, getSelectors } from "./utils/testHelpers";
+import { depositSigned, getSelectors, signatureDeadline, signSell } from "./utils/testHelpers";
 
 // NFT term: the term of a regular NFT from every purchase and of a gift from its activation, the legacy dates, the
 // marketing that sees an expired NFT as one with the limit 0, the purchases after the expiry, the renewal by term (the
@@ -18,6 +18,8 @@ const [REGULAR, GIFT] = [1, 2]; // LibTypes.TypeNFT
 const Reason = { PURCHASE: 0, REBUY: 1, UPGRADE: 2, AUTO_BUY: 3, AUTO_RENEW: 4, AFTER_EXPIRY: 5, GIFT_ACTIVATION: 6, TEST: 7 };
 const Skip = { NO_NFT: 0, BANNED: 1, ACTIVE: 2, DISABLED: 3, GIFT: 4, LEVEL_CLOSED: 5, NO_ATTEMPTS: 6, LOW_BALANCE: 7, PRICE_NOT_CONFIRMED: 8, PRICE_ABOVE_CONFIRMED: 9 };
 const NFT_PRICE = 0; // LibTypes.NftField.Price
+const BUSINESS_SALE = 19; // LibTypes.ParameterField
+const UserFlag = { AUTO_BUY: 0, AUTO_RENEW: 1, FINPRO_CONSENT: 2 };
 const Action = { DISTRIBUTION: 0, MATCHING: 1, SPONSOR: 2, UNFREEZE: 5 };
 const [REGULAR_TERM_FIELD, GIFT_TERM_FIELD] = [42, 43]; // LibTypes.ParameterField
 const LEVEL = 5; // 550 USDT, Matching from level 4
@@ -503,6 +505,44 @@ describe("NFT term", function () {
       .emit(f.marketing, "MembershipRenewed")
       .withArgs(id, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
     expect((await f.view.getUser(sponsor)).autoBuys).eq(before.autoBuys - 1n);
+  });
+
+  it("A business sale turns the renewal with its price and AutoBuy off for the buyer, keeps the term and the FinPro consent", async function () {
+    const f = await loadFixture(world);
+    await chain(f, 1);
+    const [seller, buyer] = [f.users[1], f.users[26]];
+    const id = await idOf(f, seller);
+    await f.account.connect(seller).setAutoRenew(true, ethers.MaxUint256, { value: f.txFee });
+    await f.account.connect(seller).toggleAutoBuy({ value: f.txFee });
+    const facet = await ethers.deployContract("FinProFacet");
+    const cut = await ethers.getContractAt("IDiamondCut", f.diamond);
+    await cut.diamondCut([{ facetAddress: facet, action: 0, functionSelectors: getSelectors(facet.interface) }], ethers.ZeroAddress, "0x");
+    const finPro = await ethers.getContractAt("FinProFacet", f.diamond);
+    await finPro.connect(seller).approveFinPro();
+    expect((await f.view.getUser(seller)).autoBuyEnabled).eq(true);
+    const end = await expiryOf(f, seller);
+    await f.parameters.connect(await daoSigner(f)).applyParameterUpdates([{ field: BUSINESS_SALE, index: 0, value: 1 }]);
+    await depositSigned(f.payment, f.signer, seller, parseEther("500"), f.txFee); // BusinessSaleFee
+    const deadline = await signatureDeadline();
+    const signature = await signSell(await f.account.getAddress(), f.signer, await seller.getAddress(), await buyer.getAddress(), deadline);
+    const tx = f.account.connect(seller).sellBusiness(buyer, deadline, signature, { value: f.txFee });
+    await expect(tx).emit(f.account, "AutoRenewSet").withArgs(id, false, 0, 0, 0);
+    await expect(tx).emit(f.account, "UserFlagSet").withArgs(id, UserFlag.AUTO_BUY, false);
+    expect(await idOf(f, buyer)).eq(id);
+    expect(await f.account.autoRenewOf(id)).eq(false);
+    expect([...(await f.account.autoRenewPriceOf(id))]).deep.eq([0n, 0n, 0n]);
+    expect((await f.view.getUser(buyer)).autoBuyEnabled).eq(false);
+    expect(await f.account.getExpiry(id)).eq(end);
+    expect(await finPro.finProConsent(id)).eq(true);
+
+    // switches already off: no events
+    const resale = f.users[27];
+    await depositSigned(f.payment, f.signer, buyer, parseEther("500"), f.txFee);
+    const d2 = await signatureDeadline();
+    const s2 = await signSell(await f.account.getAddress(), f.signer, await buyer.getAddress(), await resale.getAddress(), d2);
+    const tx2 = f.account.connect(buyer).sellBusiness(resale, d2, s2, { value: f.txFee });
+    await expect(tx2).not.emit(f.account, "AutoRenewSet");
+    await expect(tx2).not.emit(f.account, "UserFlagSet");
   });
 
   it("A wallet change keeps the term and the renewal; the test method only for the user or the diamond owner", async function () {

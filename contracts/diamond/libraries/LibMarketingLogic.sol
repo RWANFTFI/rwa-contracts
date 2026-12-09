@@ -849,6 +849,13 @@ library LibMarketingLogic {
         LibPaymentLogic.toTokenReserve(ms, fee);
 
         LibResolverLogic.changeUserAddress(newOwner, msg.sender);
+        // the switches that buy an NFT from the balance were the seller's: off for the buyer; the FinPro consent and
+        // the DA budget stay
+        if (ms.users[userId].autoBuyEnabled) {
+            ms.users[userId].autoBuyEnabled = false;
+            emit LibEvents.UserFlagSet(userId, LibTypes.UserFlag.AUTO_BUY, false);
+        }
+        LibMembershipLogic.resetAutoRenew(userId);
         emit LibEvents.BusinessSold(msg.sender, newOwner);
     }
 }

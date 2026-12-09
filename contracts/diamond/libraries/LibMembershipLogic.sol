@@ -99,6 +99,16 @@ library LibMembershipLogic {
         emit LibEvents.AutoRenewSet(userId, true, nft.level, nft.typeNFT, maxPrice);
     }
 
+    /// @dev Turns the renewal of `userId` off and deletes the consent, with the same event as the user's own switch
+    /// off; nothing when it is off.
+    function resetAutoRenew(uint64 userId) internal {
+        LibMembershipStorage.MembershipStorage storage s = LibMembershipStorage.membershipStorage();
+        if (!s.autoRenew[userId]) return;
+        s.autoRenew[userId] = false;
+        delete s.renewConsent[userId];
+        emit LibEvents.AutoRenewSet(userId, false, 0, LibTypes.TypeNFT.NONE, 0);
+    }
+
     /// @dev Test networks only (TestingFacet): sets the term end, 0 restores the legacy date; emits MembershipRenewed
     /// (TEST) with the resulting date.
     function setExpiry(uint64 userId, uint64 expiresAt) internal {

@@ -19,6 +19,8 @@ contract AccountFacet is IAccountFacet, Modifiers {
 
     /// @notice Sells the caller's account (id, NFT, structure) to `newOwner`.
     /// @dev Needs BusinessSale on and a backend signature; BusinessSaleFee goes from the balance to the Token Reserve.
+    /// AutoBuy and the renewal by term (with its confirmed price) are turned off for the buyer; the FinPro consent and
+    /// the DA budget stay. A wallet change by DAO keeps all of them.
     /// @param newOwner Buyer address, must have no account
     /// @param deadline Signature expiry timestamp
     /// @param signature Backend signer signature
