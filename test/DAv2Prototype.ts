@@ -17,7 +17,7 @@ function close(a: bigint, b: bigint, what: string) {
 
 async function replay(seed: number, users: number, days: number, outageRate = 0.01, maxCatchUpDays = 10) {
   const calls: RecordedCall[] = [];
-  const options = { users, days, outageRate, maxCatchUpDays, stageTwo: false, busySlotsOnly: true, recorder: calls };
+  const options = { users, days, outageRate, maxCatchUpDays, stageTwo: false, busySlotsOnly: true, recorder: calls, zeroDaAllowed: true };
   const stats = runFuzz(seed, options);
   const sim = await (await ethers.getContractFactory("SubscriptionSim")).deploy(maxCatchUpDays, 3, 4);
   let slotDays = 0;

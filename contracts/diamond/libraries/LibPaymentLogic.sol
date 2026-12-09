@@ -530,7 +530,17 @@ library LibPaymentLogic {
         _updateBalance(ms, userId, 0, 0, amount, 0, 0, false, LibTypes.Action.VOUCHER);
     }
 
+    /// @dev Sends the whole BNB balance of the diamond to `to`.
+    function withdrawNative(address payable to) internal {
+        if (to == address(0)) revert LibErrors.ZeroAddress();
+        uint256 amount = address(this).balance;
+        if (amount == 0) revert LibErrors.ZeroValue();
+        (bool success, ) = to.call{value: amount}("");
+        require(success, "Send failed");
+    }
+
     function changeHolder(address holder) internal {
+        if (holder == address(0)) revert LibErrors.ZeroAddress();
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         ms.holder = holder;
         emit LibEvents.AddressUpdated(LibTypes.AddressKind.HOLDER, 0, holder);

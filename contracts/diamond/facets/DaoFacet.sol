@@ -6,12 +6,15 @@ import {LibMarketingLogic} from "../libraries/LibMarketingLogic.sol";
 import {LibEvents} from "../libraries/LibEvents.sol";
 import {LibSignatureLogic} from "../libraries/LibSignatureLogic.sol";
 import {LibDiamond} from "../libraries/LibDiamond.sol";
+import {LibErrors} from "../libraries/LibErrors.sol";
 
 /// @title DaoFacet
 /// @notice DAO calls about accounts and the diamond; DAO parameters are in ParametersFacet.
 contract DaoFacet is Modifiers {
     /// @notice Sets the DAO contract.
+    /// @dev Reverts for the zero address.
     function setDAO(address newDAO) external onlyDAO {
+        if (newDAO == address(0)) revert LibErrors.ZeroAddress();
         LibDiamond.diamondStorage().contracts.dao = newDAO;
         emit LibEvents.NewDAO(newDAO);
     }

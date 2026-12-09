@@ -360,6 +360,7 @@ library LibResolverLogic {
         LibParametersStorage.ParametersStorage storage ps = LibParametersStorage.parametersStorage();
         LibDiamond.DiamondStorage storage ds = LibDiamond.diamondStorage();
 
+        if (newOwner == address(0)) revert LibErrors.ZeroAddress();
         if (ms.identity.userToId[newOwner] != 0) revert LibErrors.UserExists();
         uint64 oldId = ms.identity.userToId[oldOwner];
         if (oldId == 0) revert LibErrors.UserNotExists();

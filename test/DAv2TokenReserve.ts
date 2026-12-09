@@ -251,7 +251,8 @@ describe("DA v2 TokenReserve against the reference model", function () {
   // NFT term: terms run out within days or at once, rebuys, upgrades and auto rebuys renew
   // them; an expired user's purchases, autobuy, top-up, promo and new loans revert, the slot buys up to the last day
   // before the end of the term the schedule was placed with
-  for (let seed = 401; seed < 401 + STAGE2_SEEDS; seed++)
+  // from 402: on 401 no schedule reaches the term since a purchase worth no DA unit is refused
+  for (let seed = 402; seed < 402 + STAGE2_SEEDS; seed++)
     it(`NFT term: expired users, the slot stops at the term, renewals, seed ${seed}`, async function () {
       this.timeout(3_600_000);
       const r = await replay(seed, 16, 300, 0.01, 10, true, undefined, 0.25, undefined, true);

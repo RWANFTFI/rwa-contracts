@@ -221,6 +221,17 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         if (amount > 0) _transfer(oldOwner, newOwner, amount);
     }
 
+    /// @notice Sends all BNB of this contract to `to`: the transaction fees the holder could not receive.
+    /// @dev Only the diamond's holder. Reverts for the zero address, with no BNB, or if `to` rejects it.
+    function withdrawNative(address payable to) external {
+        if (msg.sender != IViewFacet(_d().diamond).getHolderAddress()) revert OnlyHolder();
+        if (to == address(0)) revert ZeroAddress();
+        uint256 amount = address(this).balance;
+        if (amount == 0) revert ZeroAmount();
+        (bool success, ) = to.call{value: amount}("");
+        require(success, "Send failed");
+    }
+
     // ------------------------------------------------------------------ user actions
 
     /// @notice Buys DA for `amount` USDT of the diamond balance or, with `fromBudget`, of the autobuy budget.
@@ -265,7 +276,7 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         uint64 id = _sender();
         _requireActive(id);
         LibDaStorage.User storage u = _user(id);
-        if (amount == 0) revert ZeroAmount();
+        if (_daFor(amount) == 0) revert ZeroAmount();
         _prepare(id, false);
         if (!u.subOn) return _enable(id, u, amount);
         LibDaStorage.TokenReserveV2Storage storage d = _d();
@@ -467,12 +478,13 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         IDepositTRv2(d.node).deposit(amount, source);
     }
 
-    /// @dev msg.value must equal the diamond's transaction fee; it is forwarded to the holder.
+    /// @dev msg.value must equal the diamond's transaction fee; it is forwarded to the holder. A failed transfer does
+    /// not block the user: the fee stays on this contract, and the holder takes it with withdrawNative.
     function _payFee() internal virtual {
         address diamond = _d().diamond;
         if (msg.value != IViewFacet(diamond).getTxFee()) revert WrongValue();
-        (bool success, ) = payable(IViewFacet(diamond).getHolderAddress()).call{value: msg.value}("");
-        require(success, "Send failed");
+        (bool sent, ) = payable(IViewFacet(diamond).getHolderAddress()).call{value: msg.value}("");
+        sent; // a failure is not an error, see above
     }
 
     // ------------------------------------------------------------------ internals
@@ -631,7 +643,7 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         if (!regular || level < _param(LibTypes.ParameterField.AutoMinLevel, 0)) revert LevelTooLow();
         (uint256 spent, ) = LibDaSubscription.pending(d, id);
         if (u.subOn && u.budget > spent) revert AlreadyOn();
-        if (amount == 0) revert ZeroAmount();
+        if (_daFor(amount) == 0) revert ZeroAmount(); // a budget worth no DA unit would buy nothing
         _takeBalance(id, amount, LibTypes.Action.DA_BUDGET);
         d.reserved += amount;
         u.budget += uint128(amount);
@@ -652,10 +664,12 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
     }
 
     /// @dev Buys DA in the user's transaction at the current price less the purchase fee; none past the last stage.
+    /// An amount worth less than one DA unit reverts with ZeroAmount: no USDT is taken for zero DA.
     function _buyNow(uint64 id, LibDaStorage.User storage u, uint256 amount, bool fromBudget) private {
         LibDaStorage.TokenReserveV2Storage storage d = _d();
         if (LibDaBatch.closed(u, _today())) revert BatchClosed();
-        uint256 da = (amount * (LibDaStorage.PERMILLE - _param(LibTypes.ParameterField.BuyFee, 0)) * d.supply) / (LibDaStorage.PERMILLE * d.liquidity);
+        uint256 da = _daFor(amount);
+        if (da == 0) revert ZeroAmount();
         if (d.minted + da > LibDaStorage.MAX_MINTED) revert NotEnoughSupply();
         d.minted += da;
         d.liquidity += amount;
@@ -666,12 +680,19 @@ contract TokenReserveV2 is ERC20Upgradeable, ITokenReserveV2 {
         emit Bought(id, amount, da, fromBudget);
     }
 
-    /// @dev Buys today's available amount from the budget, at most the budget, and marks today as covered.
+    /// @dev DA for `amount` USDT at the current price less the purchase fee, rounded down.
+    function _daFor(uint256 amount) private view returns (uint256) {
+        LibDaStorage.TokenReserveV2Storage storage d = _d();
+        return (amount * (LibDaStorage.PERMILLE - _param(LibTypes.ParameterField.BuyFee, 0)) * d.supply) / (LibDaStorage.PERMILLE * d.liquidity);
+    }
+
+    /// @dev Buys today's available amount from the budget, at most the budget, and marks today as covered. An amount
+    /// worth zero DA is skipped and stays in the budget, so a batch never fails on it.
     function _buyFromBudget(uint64 id, LibDaStorage.User storage u, uint256 today) private {
         uint256 amount = u.available(today);
         if (amount > u.budget) amount = u.budget;
         u.coveredDay = uint32(today);
-        if (amount > 0) {
+        if (amount > 0 && _daFor(amount) > 0) {
             u.budget -= uint128(amount);
             _d().reserved -= amount;
             _buyNow(id, u, amount, true);

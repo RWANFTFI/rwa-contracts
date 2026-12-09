@@ -33,6 +33,7 @@ export interface Config {
   autoMinLevel: number;
   maxCatchUpDays: number; // days with purchases a single call processes
   autosell?: boolean; // false: no auto-sell, for the comparison with the subscription prototype
+  zeroDaAllowed?: boolean; // true: an amount worth no DA unit is bought for zero DA, as the subscription prototype does
   timing?: DaTiming; // the durations; MAINNET_TIMING by default (the node keeps real days)
 }
 
@@ -437,7 +438,7 @@ export class Model {
     this.act(t, () => {
       this.requireActive(this.user(id));
       const u = this.touch(id);
-      if (amount === 0n) throw new Revert("ZeroAmount");
+      if (this.buysNothing(amount)) throw new Revert("ZeroAmount"); // a budget worth no DA unit would buy nothing
       this.prepare(u);
       if (!u.subOn) return this.enableNow(u, amount); // after the budget ran out top-up works as enabling
       this.takeBalance(u, amount);
@@ -642,7 +643,7 @@ export class Model {
   private enableNow(u: User, amount: bigint) {
     if (u.gift || u.level < this.cfg.autoMinLevel) throw new Revert("LevelTooLow");
     if (u.subOn) throw new Revert("AlreadyOn");
-    if (amount === 0n) throw new Revert("ZeroAmount");
+    if (this.buysNothing(amount)) throw new Revert("ZeroAmount");
     this.takeBalance(u, amount);
     u.budget += amount;
     this.firstPurchase(u); // enabling without purchases counts as the first purchase
@@ -693,11 +694,11 @@ export class Model {
     u.capped = true;
   }
 
-  /** buys everything available today from the budget; today's slot then skips the user */
+  /** buys everything available today from the budget; today's slot then skips the user; an amount worth no DA unit stays */
   private buyFromBudget(u: User, today: number) {
     const amount = min(this.available(u, today), u.budget);
     u.coveredDay = today;
-    if (amount > 0n) {
+    if (amount > 0n && (this.cfg.zeroDaAllowed || this.daFor(amount) > 0n)) {
       u.budget -= amount;
       this.buyNow(u, amount);
     }
@@ -764,11 +765,22 @@ export class Model {
   private buyNow(u: User, amount: bigint) {
     const current = u.batches[u.batches.length - 1];
     if (this.dayOf(this.now) >= current.day0 + this.tm.stages[3]) throw new Revert("BatchClosed");
-    const minted = (amount * (PERMILLE - BigInt(this.p.buyFee)) * this.s.supply) / (PERMILLE * this.s.liquidity);
+    const minted = this.daFor(amount);
+    if (minted === 0n && !this.cfg.zeroDaAllowed) throw new Revert("ZeroAmount"); // no USDT for zero DA
     this.mint(minted);
     this.s.liquidity += amount;
     u.bought += amount;
     u.batches[u.batches.length - 1].free += minted;
+  }
+
+  /** DA for `amount` at the current rate less the purchase fee, rounded down */
+  daFor(amount: bigint): bigint {
+    return (amount * (PERMILLE - BigInt(this.p.buyFee)) * this.s.supply) / (PERMILLE * this.s.liquidity);
+  }
+
+  /** an amount of 0, or one worth no DA unit unless the prototype's rule allows it */
+  private buysNothing(amount: bigint): boolean {
+    return amount === 0n || (!this.cfg.zeroDaAllowed && this.daFor(amount) === 0n);
   }
 
   /** DA after = DA before x ((liquidity + T) / liquidity)^(1 - purchase fee): 0.9 at 10% */

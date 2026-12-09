@@ -43,6 +43,7 @@ export class Dual {
       autoMinLevel: ECLIPSE,
       maxCatchUpDays,
       autosell: false,
+      zeroDaAllowed: true,
     });
   }
 

@@ -335,4 +335,112 @@ describe("Audit fixes", function () {
         .revertedWithCustomError(payment, "SelfTransfer");
     });
   });
+  describe("Hardening before the external audit", function () {
+    async function rejectingHolder(f: any) {
+      const rejecter: any = await (await ethers.getContractFactory("RejectingHolder")).deploy();
+      await f.adminFacet.connect(f.holder).changeHolder(rejecter);
+      return rejecter;
+    }
+
+    async function openPool(f: any) {
+      await f.tokenReserve.connect(f.admin).setSwitches(true, true);
+      await time.setNextBlockTimestamp((await f.parameters.getRegular(1)).unlocksAfter);
+      await mine();
+    }
+
+    /// a user with a regular NFT of the level and USDT on the diamond balance
+    async function nftHolder(f: any, user: any, level: number) {
+      const { parameters, marketing, testing, view, deployer, txFee } = f;
+      await testing.registerUser(user, deployer);
+      await testing.setBalance(user, (await parameters.getRegular(level)).price, 0);
+      await marketing.connect(user).buyNFT(level, deployer, [], { value: txFee });
+      await testing.setBalance(user, parseEther("10000"), 0);
+      await f.usdt.mint(await marketing.getAddress(), parseEther("10000"));
+      return view.getUserIdByAddress(user);
+    }
+
+    it("Refuse the zero address: setDAO, changeHolder, changeWallet", async function () {
+      const f = await loadFixture(fixture);
+      const { daoFacet, adminFacet, daoSigner, holder, users } = f;
+      await expect(daoFacet.connect(daoSigner).setDAO(ethers.ZeroAddress)).revertedWithCustomError(daoFacet, "ZeroAddress");
+      await expect(adminFacet.connect(holder).changeHolder(ethers.ZeroAddress)).revertedWithCustomError(adminFacet, "ZeroAddress");
+      await deposited(f, users[3], parseEther("10"));
+      await expect(daoFacet.connect(daoSigner).changeWallet(ethers.ZeroAddress, users[3].address)).revertedWithCustomError(
+        daoFacet,
+        "ZeroAddress"
+      );
+    });
+
+    it("A holder that rejects BNB blocks no user action of the diamond; the holder takes the fees to any address", async function () {
+      const f = await loadFixture(fixture);
+      const { adminFacet, users, txFee } = f;
+      const rejecter = await rejectingHolder(f);
+      const diamond = await adminFacet.getAddress();
+      await deposited(f, users[3], parseEther("10"));
+      await deposited(f, users[4], parseEther("10"));
+      expect(await ethers.provider.getBalance(diamond)).eq(2n * txFee);
+
+      const withdraw = (to: string) => adminFacet.interface.encodeFunctionData("withdrawNative", [to]);
+      await expect(adminFacet.connect(users[3]).withdrawNative(users[3])).revertedWithCustomError(adminFacet, "AccessRestricted");
+      await expect(rejecter.exec(diamond, withdraw(ethers.ZeroAddress))).revertedWithCustomError(adminFacet, "ZeroAddress");
+      const to = ethers.Wallet.createRandom().address;
+      await rejecter.exec(diamond, withdraw(to));
+      expect(await ethers.provider.getBalance(to)).eq(2n * txFee);
+      expect(await ethers.provider.getBalance(diamond)).eq(0n);
+      await expect(rejecter.exec(diamond, withdraw(to))).revertedWithCustomError(adminFacet, "ZeroValue");
+    });
+
+    it("A holder that rejects BNB blocks no purchase of DA; the holder takes the fees of the pool to any address", async function () {
+      const f = await loadFixture(fixture);
+      const { tokenReserve: pool, parameters, users, txFee } = f;
+      await openPool(f);
+      const user = users[3];
+      await nftHolder(f, user, 4);
+      const rejecter = await rejectingHolder(f);
+      const step = ((await parameters.getRegular(4)).price * 3n) / 90n;
+      await expect(pool.connect(user).buy(step, false, { value: txFee })).emit(pool, "Bought");
+      expect(await ethers.provider.getBalance(pool)).eq(txFee);
+
+      const withdraw = (to: string) => pool.interface.encodeFunctionData("withdrawNative", [to]);
+      await expect(pool.connect(user).withdrawNative(user)).revertedWithCustomError(pool, "OnlyHolder");
+      await expect(rejecter.exec(pool, withdraw(ethers.ZeroAddress))).revertedWithCustomError(pool, "ZeroAddress");
+      const to = ethers.Wallet.createRandom().address;
+      await rejecter.exec(pool, withdraw(to));
+      expect(await ethers.provider.getBalance(to)).eq(txFee);
+      await expect(rejecter.exec(pool, withdraw(to))).revertedWithCustomError(pool, "ZeroAmount");
+    });
+
+    it("No USDT for zero DA: a manual purchase and a budget worth less than one DA unit revert", async function () {
+      const f = await loadFixture(fixture);
+      const { tokenReserve: pool, view, users, txFee } = f;
+      await openPool(f);
+      const user = users[3];
+      await nftHolder(f, user, 4);
+      // at a price of 1 USDT and more one wei of USDT buys less than one DA unit
+      expect((900n * (await pool.supply())) / (1000n * (await pool.liquidity()))).eq(0n);
+      const balance = (await view.getUser(user)).balance;
+      await expect(pool.connect(user).buy(1, false, { value: txFee })).revertedWithCustomError(pool, "ZeroAmount");
+      await expect(pool.connect(user).enable(1, { value: txFee })).revertedWithCustomError(pool, "ZeroAmount");
+      await expect(pool.connect(user).topUp(1, { value: txFee })).revertedWithCustomError(pool, "ZeroAmount");
+      expect((await view.getUser(user)).balance).eq(balance);
+    });
+
+    it("No USDT for zero DA in the autobuy: a budget rest worth less than one DA unit is skipped and stays", async function () {
+      const f = await loadFixture(fixture);
+      const { tokenReserve: pool, marketing, parameters, users, txFee } = f;
+      await openPool(f);
+      const user = users[3];
+      const id = await nftHolder(f, user, 4);
+      const step = ((await parameters.getRegular(4)).price * 3n) / 90n;
+      await pool.connect(user).enable(step + 1n, { value: txFee }); // today's step is bought, one wei stays
+      expect((await pool.userView(id)).budget).eq(1n);
+
+      // the upgrade starts a new cycle and buys its first step from the budget: one wei buys no DA unit
+      const up = await marketing.connect(user).upgradeRegular(5, [], { value: txFee });
+      await expect(up).emit(pool, "NewCycle");
+      await expect(up).not.emit(pool, "Bought");
+      const v = await pool.userView(id);
+      expect([v.bought, v.budget]).deep.eq([0n, 1n]);
+    });
+  });
 });

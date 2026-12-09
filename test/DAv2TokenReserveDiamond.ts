@@ -179,7 +179,7 @@ describe("DA v2: TokenReserve with the diamond", function () {
     const vc = await pool.userView(uc.id);
     const days = (await pool.maxCatchUpDays()) + 2n;
     await time.increaseTo((day0 + 1n + days) * BigInt(DAY) + vc.slot * BigInt(SLOT) + 1n);
-    await expect(pool.connect(c).topUp(1, { value: txFee })).revertedWithCustomError(pool, "SlotLagging");
+    await expect(pool.connect(c).topUp(step, { value: txFee })).revertedWithCustomError(pool, "SlotLagging");
     const balanceC = (await view.getUser(c)).balance;
     const c2 = await pool.connect(c).cancel({ value: txFee });
     await expect(c2).not.emit(pool, "SlotBought");

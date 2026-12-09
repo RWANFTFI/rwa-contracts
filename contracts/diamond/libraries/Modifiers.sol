@@ -48,12 +48,13 @@ contract Modifiers {
         _;
     }
 
-    /// @dev Requires msg.value equal to txFee and forwards it to the holder before the function body.
+    /// @dev Requires msg.value equal to txFee and forwards it to the holder before the function body. A failed
+    /// transfer does not block the user: the fee stays on the diamond, and the holder takes it with withdrawNative.
     modifier payFee() {
         LibMarketingStorage.MarketingStorage storage ms = LibMarketingStorage.marketingStorage();
         if (msg.value != ms.txFee) revert LibErrors.WrongValue();
-        (bool success, ) = payable(ms.holder).call{value: msg.value}("");
-        require(success, "Send failed");
+        (bool sent, ) = payable(ms.holder).call{value: msg.value}("");
+        sent; // a failure is not an error, see above
         _;
     }
 

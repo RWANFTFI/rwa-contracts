@@ -146,7 +146,7 @@ Deployment forms: **facet** is a diamond facet. **internal lib** is a library in
 | `diamond/Diamond.sol` | EIP-2535 proxy: its `fallback` delegatecalls the facet that serves the selector | plain | unchanged |
 | `diamond/facets/DiamondCutFacet.sol` | `diamondCut`, owner only | facet | unchanged |
 | `diamond/facets/DiamondLoupeFacet.sol`, `OwnershipFacet.sol`, `TreeFacet.sol` | Loupe and ERC-165; ERC-173 owner; tree views | facet | unchanged |
-| `diamond/facets/AdminFacet.sol` | Holder calls (balance claims, tranche to the DA node, holder change), tx fee, Gift and Ambassador NFT minting | facet | changed |
+| `diamond/facets/AdminFacet.sol` | Holder calls (balance claims, tranche to the DA node, holder change, native fee withdrawal), tx fee, Gift and Ambassador NFT minting | facet | changed |
 | `diamond/facets/MarketingFacet.sol` | NFT purchase, upgrades and rebuy, each with the marketing distribution | facet | changed |
 | `diamond/facets/ParametersFacet.sol` | NFT types and parameters: admin and DAO setters with range checks, getters | facet | changed |
 | `diamond/facets/PaymentFacet.sol` | Deposits, withdrawals, vouchers, DAO request payment, check purchases, and the DA pool callbacks (`takePayment`, `chargeSaleLimit`) | facet | changed |
@@ -210,6 +210,7 @@ These mainnet files no longer exist: `diamond/facets/FarmingFacet.sol`, `diamond
 | `test/ParametersMigrationHarness.sol` | Parameters storage in its pre-migration shape, used to test `migrate()` |
 | `test/PoolMock.sol` | Stand-in for TokenReserveV2 |
 | `test/ReenteringFinProduct.sol`, `test/ReentrantReceiver.sol` | Reentrancy probes (product callback, `onERC721Received`) |
+| `test/RejectingHolder.sol` | A holder that rejects the native coin (fee forwarding) |
 | `test/TokenReserveV2Harness.sol` | TokenReserveV2 with the diamond replaced by the reference model's world. It exceeds the EVM size limit |
 | `test/VRFWrapperMock.sol` | Chainlink VRF v2.5 wrapper mock (native payment) |
 | `diamond/facets/TestingFacet.sol`, `diamond/StorageLayoutProbe.sol` | Listed above |
@@ -244,7 +245,7 @@ Each storage library uses its own fixed slot (`keccak256("diamond.standard.<name
 
 `contracts/diamond/libraries/Modifiers.sol`:
 
-- `payFee`: `msg.value` must equal `MarketingStorage.txFee` (`WrongValue`). The value is forwarded to `MarketingStorage.holder` before the function body runs.
+- `payFee`: `msg.value` must equal `MarketingStorage.txFee` (`WrongValue`). The value is forwarded to `MarketingStorage.holder` before the function body runs; a failed transfer does not revert (4.2).
 - `notBanned`: reverts `UserBanned` if the caller's account is banned. An address without an account resolves to id 0, and id 0 can never be banned.
 - `nonReentrant`: one lock flag in `DiamondStorage`, shared by all facets.
 - `onlyRole(role)`: roles are held in the external admin contract (`ds.contracts.adminContract.hasRole`).
@@ -270,7 +271,7 @@ Backend signatures (`LibSignatureLogic.verify`) are EIP-712 signatures. The doma
 | `addGiftNFT`, `changeGiftNFT`, `setTxFee`, `transferAmb` | `ADMIN_ROLE` | no |
 | `mintGiftNFT` | `MINTER_ROLE` | yes |
 | `mintAmb` | `MINTER_ROLE` | no |
-| `claim`, `trancheToNode`, `changeHolder` | `onlyHolder` | no |
+| `claim`, `trancheToNode`, `changeHolder`, `withdrawNative` | `onlyHolder` | no |
 | `processRegularBought`, `processRegularUpgrade`, `processGiftUpgrade`, `createUser` | `onlySelf` | no |
 
 ### 3.3 Money model
@@ -333,7 +334,7 @@ An account created by a deposit has an id and a balance but no tree node and no 
 
 **Wallet change.** `DaoFacet.changeWallet(newOwner, oldOwner)` is DAO only. `sellBusiness(newOwner, deadline, sig)` is called by the user. Both call `LibResolverLogic.changeUserAddress`, which:
 
-1. Requires that `newOwner` has no id (`UserExists`) and that `oldOwner` has one (`UserNotExists`).
+1. Requires a non-zero `newOwner` (`ZeroAddress`), that `newOwner` has no id (`UserExists`) and that `oldOwner` has one (`UserNotExists`).
 2. Moves the id: `userToId[new] = id`, `userToId[old] = 0`, `idToUser[id] = new`.
 3. Calls `TokenReserve.changeWallet(old, new)`, which moves the DA token balance.
 4. Moves the account NFT: a regular NFT through `RegularNFT.send`; an activated gift through `GiftNFT.sendGift`, which reverts `TooManyGifts` if `newOwner` already holds `GiftHoldLimit` gifts.
@@ -676,11 +677,11 @@ The diamond holds all user USDT itself. Balances are internal ledger entries; a 
 
 The "Token Reserve balance" is a ledger of the diamond, not the `TokenReserve`/`TokenReserveV2` contract. There is no on-chain reconciliation between the diamond's USDT balance and the sum of these ledgers (plus frozen sponsor payments, which belong to the marketing section).
 
-Native coin (BNB) never enters a ledger: the transaction fee is forwarded to the holder inside `payFee`, and the raffle VRF price is forwarded to the VRF wrapper inside `commitRaffle`.
+Native coin (BNB) never enters a ledger: the transaction fee is forwarded to the holder inside `payFee` (a fee the holder rejects stays on the contract, 4.2), and the raffle VRF price is forwarded to the VRF wrapper inside `commitRaffle`.
 
 ### 4.2 Transaction fee (`payFee`)
 
-`payFee` requires `msg.value == ms.txFee` exactly (else `WrongValue`) and forwards the whole value to `ms.holder` with a low-level call before the function body runs. It is applied to `deposit`, `withdraw`, `transferAccumulative`, `buyVoucher`, `buyVouchers`, `buyChecks` (PaymentFacet); `activateGift`, `giftNFT`, `sendGiftBatch`, `transferVoucher` (ResolverFacet); `buyNFT`, `upgradeRegular`, `upgradeGift`, `reBuy` (MarketingFacet); `sellBusiness`, `toggleAutoBuy`, `tryUnfreeze`, `setAutoRenew` (AccountFacet); `depositToFinPro` (FinProFacet). Raffle calls and `payRequest` take no transaction fee.
+`payFee` requires `msg.value == ms.txFee` exactly (else `WrongValue`) and forwards the whole value to `ms.holder` with a low-level call before the function body runs. The result of the call is ignored: a holder that rejects the native coin does not block user actions, and the fee stays on the diamond. The holder takes the whole native balance of the diamond with `AdminFacet.withdrawNative(to)` to any non-zero address (`ZeroAddress`; nothing to send — `ZeroValue`; a rejecting `to` reverts). No other flow leaves native coin on the diamond, so there is no counter and no event. It is applied to `deposit`, `withdraw`, `transferAccumulative`, `buyVoucher`, `buyVouchers`, `buyChecks` (PaymentFacet); `activateGift`, `giftNFT`, `sendGiftBatch`, `transferVoucher` (ResolverFacet); `buyNFT`, `upgradeRegular`, `upgradeGift`, `reBuy` (MarketingFacet); `sellBusiness`, `toggleAutoBuy`, `tryUnfreeze`, `setAutoRenew` (AccountFacet); `depositToFinPro` (FinProFacet). Raffle calls and `payRequest` take no transaction fee.
 
 - `AdminFacet.setTxFee(fee)` — `ADMIN_ROLE`; reverts `WrongTxFee` unless `ps.txFeeMin <= fee <= ps.txFeeMax`. Emits `TxFeeChanged`.
 - `ParametersFacet.setTxFeeRanges(min, max)` — `onlyDAO`; writes both bounds with no further checks. Emits `TxFeeRangesChanged`.
@@ -716,7 +717,8 @@ Native coin (BNB) never enters a ledger: the transaction fee is forwarded to the
 |---|---|---|
 | `AdminFacet.claim(amount, isTokenReserve)` | holder | Debits the Token Reserve balance (`true`) or the dev balance (`false`) and transfers `amount` USDT to `ms.holder`. |
 | `AdminFacet.trancheToNode(amount)` | holder | Debits the Token Reserve balance and deposits `amount` into the DA node (`additionalContracts[DA_NODE_CONTRACT]`, `DepositTRv2`) with `forceApprove` + `deposit(amount, Source.TRANCHE)`. Reverts if the node is unset or `amount == 0`. `TokenReserveTranche`. |
-| `AdminFacet.changeHolder(newHolder)` | holder | Replaces `ms.holder` in one step. `AddressUpdated(HOLDER)`. |
+| `AdminFacet.changeHolder(newHolder)` | holder | Replaces `ms.holder` in one step; reverts `ZeroAddress` for `0x0`. `AddressUpdated(HOLDER)`. |
+| `AdminFacet.withdrawNative(to)` | holder | Sends the whole native balance of the diamond (fees the holder rejected) to `to`; `ZeroAddress`, `ZeroValue` when empty. |
 | `ServiceFacet.depositToUser(user, amount, source)` | `SERVICE_ROLE` | Creates an account id if missing, pulls `amount` from the caller, credits the main balance. Called by `TokenReserveV2`, `TokenReserve` (v1 loans) and `utility/Depositer.sol`. |
 | `PaymentFacet.reduceLimit(user, amount, deductFee, description)` | `ADMIN_ROLE` | `paid = min(amount, limit)`; the income limit loses `paid`; the main balance gets `paid - fee` (`fee = paid * Fee / 1000` if `deductFee`); `fee` goes to the Token Reserve balance; `paid` is pulled from the caller. The excess emits `LostProfit(DA_LIMIT)`. Returns 0 for an address without an account. Used by `TokenReserve` v1. |
 | `PaymentFacet.chargeSaleLimit(userId, value, payout)` | `ADMIN_ROLE` | DA v2 sale: `cut = value * SaleLimitPercent / 1000`. If the limit covers `cut`, the whole `payout` is credited; otherwise `payout * limit / cut` is credited and the limit drops to 0. The credited part is pulled from the caller (`TokenReserveV2`). `SaleLimitCharged`. |
@@ -903,7 +905,7 @@ A holder's window is `[windowStart, windowStart + claimPeriod)` in effective tim
 
 **What the DAO controls in the diamond** (`onlyDAO`, `msg.sender == ds.contracts.dao`):
 
-- `DaoFacet.setDAO` — replaces the DAO address.
+- `DaoFacet.setDAO` — replaces the DAO address; reverts `ZeroAddress` for `0x0`.
 - `DaoFacet.setBanStatus` — accounts only; a ban blocks every `notBanned` entry point and every user action of TokenReserveV2.
 - `DaoFacet.setUserEarnLevels` — personal tree depth 0–22.
 - `DaoFacet.changeWallet` — moves an account, its NFT and its TokenReserve wallet to a new address.
@@ -1114,7 +1116,11 @@ without an active NFT (`refreshLimit` on an expired NFT starts the new cycle wit
 be false); the first purchase of a cycle opens the window, the slot and the batch. With the subscription on: the
 amount must equal the whole `available` (`WholeDayOnly`), paid from the balance or the budget, and only if today is
 not bought yet, i.e. `coveredDay < today` and the slot has not processed today (`DayAlreadyBought`). DA are minted to
-the wallet at once (`_buyNow`).
+the wallet at once (`_buyNow`). An amount worth less than one DA unit at the current rate (`_daFor(amount) == 0`)
+reverts `ZeroAmount`: no USDT is taken for zero DA. `enable` and `topUp` revert the same way, so a budget worth no DA
+unit never reaches a slot. A purchase from the budget inside a user action (`_buyFromBudget`: enabling, the promo, a
+new cycle) skips such an amount, and it stays in the budget. In a slot the user's share is floored over the whole
+settled period, so a one-wei tail of a schedule loses at most one DA unit, like any rounding.
 
 **Slots.** A DA day has `SLOTS = 144` slots; on DA day `d`, slot `k` comes at `d * day + k * (day / 144)` (one slot
 every 10 minutes on mainnet). A user's slot is the time of day of the cycle's first purchase
@@ -1425,7 +1431,8 @@ the node only as a source of `addLiquidity`, which can only raise the price.
 
 User functions identify the caller by `getUserIdAndBan(msg.sender)` (`UnknownUser` if 0, `UserBanned` if the diamond
 bans the account) and are `payable` with
-`payFee`: `msg.value` must equal `ViewFacet.getTxFee()` (`WrongValue`) and is forwarded to the holder.
+`payFee`: `msg.value` must equal `ViewFacet.getTxFee()` (`WrongValue`) and is forwarded to the holder; a failed
+transfer does not revert, the fee stays on the pool, and the diamond's holder takes it with `withdrawNative(to)`.
 
 **TokenReserveV2**
 
@@ -1443,6 +1450,7 @@ bans the account) and are `payable` with
 | `enable(amount)` | User | `autobuyOpen`, active NFT, regular, level `>= AutoMinLevel` |
 | `topUp(amount)` | User | Active NFT, `autobuyOpen`; as `enable` when off |
 | `withdraw(amount)`, `cancel()` | User | None |
+| `withdrawNative(to)` | Holder of the diamond (`OnlyHolder`) | Sends the whole native balance of the pool to `to`; `ZeroAddress`, `ZeroAmount` when empty |
 | `claimPromo()` | User | `buyOpen`, active NFT, regular, active promo for the level |
 | `refreshLimit()` | User | `limitPending` |
 | `claim()`, `sell(amount, minToBalance)`, `repay(batch, amount)` | User | None (`sell`: the payout to the balance at least `minToBalance`) |

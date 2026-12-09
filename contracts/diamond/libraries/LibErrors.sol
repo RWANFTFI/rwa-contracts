@@ -52,6 +52,7 @@ library LibErrors {
     // Vouchers
     error TooLateForSending();
     error ZeroValue();
+    error ZeroAddress();
 
     // Roles
     error MissingRole(bytes32);

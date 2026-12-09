@@ -40,6 +40,9 @@ interface ITokenReserveV2 {
     error OnlyDiamond();
     error OnlyDao();
     error OnlyNode();
+    /// @notice Only the diamond's holder.
+    error OnlyHolder();
+    error ZeroAddress();
     /// @notice The cycle's batch passed its last stage: no purchases and no promo until a new limit.
     error BatchClosed();
     /// @notice One new loan per user per `loanInterval`.

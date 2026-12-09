@@ -25,8 +25,15 @@ contract AdminFacet is Modifiers {
     }
 
     /// @notice Sets a new holder.
+    /// @dev Reverts for the zero address.
     function changeHolder(address newHolder) external onlyHolder {
         LibPaymentLogic.changeHolder(newHolder);
+    }
+
+    /// @notice Sends all BNB of the diamond to `to`: the transaction fees the holder could not receive.
+    /// @dev Reverts for the zero address, with no BNB on the diamond, or if `to` rejects it.
+    function withdrawNative(address payable to) external onlyHolder {
+        LibPaymentLogic.withdrawNative(to);
     }
 
     /// @notice Mints Gift NFTs of the given levels to the given recipients.

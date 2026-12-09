@@ -25,6 +25,7 @@ export interface FuzzOptions {
   timing?: DaTiming; // the durations (MAINNET_TIMING by default); `days` and all event times are in its days
   expiry?: boolean; // NFT term: terms of the users run out; off, the seeds stay as recorded
   recorder?: RecordedCall[]; // every call to the model with its outcome, for replays
+  zeroDaAllowed?: boolean; // the subscription prototype buys zero DA for an amount worth no DA unit
 }
 
 export interface RecordedCall {
@@ -182,6 +183,7 @@ export function runFuzz(seed: number, options: Partial<FuzzOptions> = {}): FuzzS
     maxCatchUpDays: o.maxCatchUpDays,
     autosell: o.stageTwo,
     timing: o.timing,
+    zeroDaAllowed: o.zeroDaAllowed,
   });
   const DAY = (o.timing ?? MAINNET_TIMING).day;
   const SLOT_SECONDS = DAY / SLOTS;
@@ -331,12 +333,16 @@ export function runFuzz(seed: number, options: Partial<FuzzOptions> = {}): FuzzS
       const available = model.available(u);
       const free = model.freeDA(u);
       const actions: [string, () => unknown][] = [];
+      // the front offers no purchase of a rest worth no DA unit; the prototype bought zero DA for it
+      const buyable = o.zeroDaAllowed || model.daFor(available) > 0n;
       if (!u.subOn) {
-        actions.push(["buy", () => model.buy(id, t, rng() < 0.3 ? available : part(available, 0, 1) + 1n)]);
+        if (buyable) actions.push(["buy", () => model.buy(id, t, rng() < 0.3 ? available : part(available, 0, 1) + 1n)]);
         actions.push(["enable", () => model.enable(id, t, part(u.balance, 0.05, 1))]);
       } else {
-        actions.push(["buy day", () => model.buy(id, t, available, rng() < 0.5)]);
-        actions.push(["buy partial", () => model.buy(id, t, available / 2n + 1n)]);
+        if (buyable) {
+          actions.push(["buy day", () => model.buy(id, t, available, rng() < 0.5)]);
+          actions.push(["buy partial", () => model.buy(id, t, available / 2n + 1n)]);
+        }
         actions.push(["top-up", () => model.topUp(id, t, part(u.balance, 0.05, 0.5))]);
         actions.push(["withdraw", () => model.withdraw(id, t, part(u.budget, 0.1, 1) + 1n)]);
         actions.push(["cancel", () => model.cancel(id, t)]);
