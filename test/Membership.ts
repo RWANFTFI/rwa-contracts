@@ -388,7 +388,7 @@ describe("NFT term", function () {
     await expect(serviceFacet.connect(service).autoRenewExpired([giftId])).emit(serviceFacet, "AutoRenewSkipped").withArgs(giftId, Skip.GIFT);
   });
 
-  it("Renewal price: the batch renews at the current price up to the confirmed one; above it or after a level change skips and keeps everything", async function () {
+  it("Renewal price: the batch renews at the current price up to the confirmed one at any level; above it skips and keeps everything", async function () {
     const f = await loadFixture(world);
     const { serviceFacet, service, account, txFee } = f;
     await chain(f, 1);
@@ -441,24 +441,40 @@ describe("NFT term", function () {
     await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL, REGULAR, anyId(), Reason.AUTO_RENEW);
     expect((await f.view.getUser(user)).balance).eq(before.balance - price - higher - price);
 
-    // an upgrade: the consent of the old level does not count, even an unlimited one; a new confirmation renews
-    await account.connect(user).setAutoRenew(true, ethers.MaxUint256, { value: txFee });
+    // an upgrade: the confirmed price stays; the higher price of the new level skips and keeps everything
     await f.testing.setBalance(user, parseEther("100000"), 0);
     await f.marketing.connect(user).upgradeRegular(LEVEL + 1, [], { value: txFee });
+    expect([...(await account.autoRenewPriceOf(id))]).deep.eq([BigInt(LEVEL), BigInt(REGULAR), higher]);
     await expire(f, user);
     const upBefore = await f.view.getUser(user);
-    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_NOT_CONFIRMED);
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_ABOVE_CONFIRMED);
     const upAfter = await f.view.getUser(user);
     expect([upAfter.balance, upAfter.limit, upAfter.autoBuys]).deep.eq([upBefore.balance, upBefore.limit, upBefore.autoBuys]);
     const upPrice = (await f.parameters.getRegular(LEVEL + 1)).price;
     await expect(account.connect(user).setAutoRenew(true, upPrice, { value: txFee })).emit(account, "AutoRenewSet").withArgs(id, true, LEVEL + 1, REGULAR, upPrice);
     await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL + 1, REGULAR, anyId(), Reason.AUTO_RENEW);
 
-    // a lower level bought after the expiry: the same, the old consent does not count
+    // an upgrade with the price within the consent renews without a new confirmation
+    await account.connect(user).setAutoRenew(true, ethers.MaxUint256, { value: txFee });
+    await f.marketing.connect(user).upgradeRegular(LEVEL + 2, [], { value: txFee });
+    await expire(f, user);
+    const top = await f.view.getUser(user);
+    const topPrice = (await f.parameters.getRegular(LEVEL + 2)).price;
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), LEVEL + 2, REGULAR, anyId(), Reason.AUTO_RENEW);
+    expect((await f.view.getUser(user)).balance).eq(top.balance - topPrice);
+
+    // a lower level bought after the expiry: the old consent counts, renews at the lower price
+    await account.connect(user).setAutoRenew(true, upPrice, { value: txFee });
     await expire(f, user);
     await f.marketing.connect(user).upgradeRegular(2, [], { value: txFee });
     await expire(f, user);
-    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "AutoRenewSkipped").withArgs(id, Skip.PRICE_NOT_CONFIRMED);
+    const low = await f.view.getUser(user);
+    const lowPrice = (await f.parameters.getRegular(2)).price;
+    await expect(serviceFacet.connect(service).autoRenewExpired([id])).emit(serviceFacet, "MembershipRenewed").withArgs(id, anyId(), 2, REGULAR, anyId(), Reason.AUTO_RENEW);
+    expect((await f.view.getUser(user)).balance).eq(low.balance - lowPrice);
+
+    // on needs a price above 0
+    await expect(account.connect(user).setAutoRenew(true, 0, { value: txFee })).revertedWithCustomError(account, "ZeroValue");
 
     // off: the consent is deleted, the price ignored
     await expect(account.connect(user).setAutoRenew(false, 123, { value: txFee })).emit(account, "AutoRenewSet").withArgs(id, false, 0, 0, 0);

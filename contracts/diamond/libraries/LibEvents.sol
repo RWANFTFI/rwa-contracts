@@ -196,8 +196,8 @@ library LibEvents {
     );
     event AutoRenewSkipped(uint64 indexed userId, LibTypes.RenewSkip reason);
     /// @notice The user turned the renewal by term on with a confirmed price, or off (level, type and price 0).
-    /// @param level NFT level the price is confirmed for; a renewal needs the NFT still at this level and type
-    /// @param maxPrice The highest price a renewal may take; a higher current price skips the renewal
+    /// @param level NFT level at the confirmation, for display; a renewal at another level still takes this price
+    /// @param maxPrice The highest price a renewal may take at any level; a higher current price skips the renewal
     event AutoRenewSet(uint64 indexed userId, bool enabled, uint32 level, LibTypes.TypeNFT typeNft, uint256 maxPrice);
     /// @notice Emitted once by UpgradeInit_Membership: legacy expiry dates for NFTs without an own term, the terms
     /// (seconds) and their DAO ranges.

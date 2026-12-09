@@ -429,11 +429,12 @@ library LibTypes {
         LEVEL_CLOSED, // DAO closed the level for purchases
         NO_ATTEMPTS, // no AutoBuy left
         LOW_BALANCE, // the balance does not cover the current level price
-        PRICE_NOT_CONFIRMED, // no price confirmed for the current level and NFT type (none yet, or the level changed)
+        PRICE_NOT_CONFIRMED, // no price confirmed: the renewal was turned on before the price had to be confirmed
         PRICE_ABOVE_CONFIRMED // the current level price is above the confirmed one
     }
 
-    /// the user's consent to a renewal by term: valid while the NFT keeps `level` and `typeNft`
+    /// the user's consent to a renewal by term: only `maxPrice` counts, at any level; `level` and `typeNft` are those
+    /// of the NFT at the confirmation, for display
     struct RenewConsent {
         uint32 level;
         TypeNFT typeNft;

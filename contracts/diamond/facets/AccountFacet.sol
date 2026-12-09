@@ -40,9 +40,10 @@ contract AccountFacet is IAccountFacet, Modifiers {
     /// @notice Turns the caller's renewal by term on with a confirmed price, or off.
     /// @dev An expired NFT is then renewed by an AutoBuy of the same level from the balance (backend batch or the next
     /// accrual); it uses one AutoBuy attempt and sets a full new limit, the old one is not carried over. The renewal
-    /// runs only while the NFT keeps the level and type it had at the call and its current price is at most
-    /// `maxPrice`; else it is skipped and nothing is taken. A change of the level needs a new call.
-    /// @param maxPrice The highest price the caller agrees to pay for a renewal; not checked; ignored when off
+    /// runs only while the current price of the NFT level is at most `maxPrice`, whatever changed it (an upgrade, a
+    /// lower level bought after the expiry, a DAO price change); else it is skipped and nothing is taken.
+    /// @param maxPrice The highest price the caller agrees to pay for a renewal; above 0, not checked against the
+    /// current price; ignored when off
     function setAutoRenew(bool enabled, uint256 maxPrice) external payable notBanned payFee {
         LibMembershipLogic.setAutoRenew(enabled, maxPrice);
     }
@@ -62,8 +63,8 @@ contract AccountFacet is IAccountFacet, Modifiers {
         return LibMembershipLogic.autoRenewOn(userId);
     }
 
-    /// @notice Returns the renewal consent of `userId`: the NFT level and type the price is confirmed for and the
-    /// price; zeros without one.
+    /// @notice Returns the renewal consent of `userId`: the NFT level and type at the confirmation (for display, the
+    /// check takes only the price) and the price; zeros without one.
     function autoRenewPriceOf(uint64 userId) external view returns (LibTypes.RenewConsent memory) {
         return LibMembershipLogic.renewConsentOf(userId);
     }

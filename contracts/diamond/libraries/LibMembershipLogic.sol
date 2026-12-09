@@ -60,26 +60,28 @@ library LibMembershipLogic {
         emit LibEvents.MembershipRenewed(userId, tokenId, level, typeNft, expiresAt, reason);
     }
 
-    /// @dev The renewal consent of `userId`: level, NFT type and the highest price; zeros without one.
+    /// @dev The renewal consent of `userId`: the highest price and the NFT level and type it was confirmed at; zeros
+    /// without one.
     function renewConsentOf(uint64 userId) internal view returns (LibTypes.RenewConsent memory) {
         return LibMembershipStorage.membershipStorage().renewConsent[userId];
     }
 
     /// @dev Whether a renewal of `info` (the user's current NFT) is within the user's consent; NO_NFT when it is
-    /// (the value means nothing then), else the reason to skip.
+    /// (the value means nothing then), else the reason to skip. Only the price counts, whatever changed it: an upgrade,
+    /// a lower level bought after the expiry or a DAO price change; the level of the confirmation does not.
     function checkRenewPrice(
         uint64 userId,
         LibTypes.UserTokenInfo memory info
     ) internal view returns (bool ok, LibTypes.RenewSkip reason) {
-        LibTypes.RenewConsent storage c = LibMembershipStorage.membershipStorage().renewConsent[userId];
-        if (c.level != info.level || c.typeNft != info.typeNft) return (false, LibTypes.RenewSkip.PRICE_NOT_CONFIRMED);
-        if (info.price > c.maxPrice) return (false, LibTypes.RenewSkip.PRICE_ABOVE_CONFIRMED);
+        uint256 maxPrice = LibMembershipStorage.membershipStorage().renewConsent[userId].maxPrice;
+        if (maxPrice == 0) return (false, LibTypes.RenewSkip.PRICE_NOT_CONFIRMED);
+        if (info.price > maxPrice) return (false, LibTypes.RenewSkip.PRICE_ABOVE_CONFIRMED);
         return (true, LibTypes.RenewSkip.NO_NFT);
     }
 
-    /// @dev Caller's own switch of renewal when the term runs out. On: confirms `maxPrice` for the current NFT level
-    /// and type, any value (no check against the current price); a new call confirms again. Off: deletes the consent,
-    /// `maxPrice` is ignored.
+    /// @dev Caller's own switch of renewal when the term runs out. On: confirms `maxPrice`, any value above 0 (no check
+    /// against the current price), kept through level changes; the level and type of the current NFT are recorded for
+    /// the view and the event only; a new call confirms again. Off: deletes the consent, `maxPrice` is ignored.
     function setAutoRenew(bool enabled, uint256 maxPrice) internal {
         uint64 userId = LibMarketingStorage.marketingStorage().identity.userToId[msg.sender];
         if (userId == 0) revert LibErrors.UserNotExists();
@@ -90,6 +92,7 @@ library LibMembershipLogic {
             emit LibEvents.AutoRenewSet(userId, false, 0, LibTypes.TypeNFT.NONE, 0);
             return;
         }
+        if (maxPrice == 0) revert LibErrors.ZeroValue();
         LibResolverStorage.ResolverStorage storage rs = LibResolverStorage.resolverStorage();
         LibTypes.RegisteredNFT memory nft = rs.registeredTokens[rs.owners[userId]];
         s.renewConsent[userId] = LibTypes.RenewConsent(nft.level, nft.typeNFT, maxPrice);
