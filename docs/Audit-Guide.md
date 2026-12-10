@@ -173,7 +173,7 @@ Deployment forms: **facet** is a diamond facet. **internal lib** is a library in
 | `diamond/storage/LibAmlStorage.sol`, `LibFinProStorage.sol`, `LibMembershipStorage.sol`, `LibRaffleStorage.sol`, `LibRequestStorage.sol` | Check purchases; FinPro ledger, consent, products; NFT terms; raffles; paid DAO requests | internal lib | new |
 | `diamond/upgradeInitializers/DiamondInit.sol` | Initializer of a new diamond | cut initializer | changed |
 | `diamond/upgradeInitializers/UpgradeInit_AddSanctions.sol` | Stores the sanctions list address | cut initializer | unchanged |
-| `diamond/upgradeInitializers/UpgradeInit_DAv2.sol`, `UpgradeInit_Membership.sol`, `UpgradeInit_DaSaleFees.sol`, `UpgradeInit_DaBuyFeeRange.sol`, `UpgradeInit_DaLoanFee.sol`, `UpgradeInit_FinProDepositFee.sol`, `UpgradeInit_DaPool.sol` | Upgrade initializers (see 7.2) | cut initializer | new |
+| `diamond/upgradeInitializers/UpgradeInit_DAv2.sol`, `UpgradeInit_Membership.sol`, `UpgradeInit_DaSaleFees.sol`, `UpgradeInit_DaBuyFeeRange.sol`, `UpgradeInit_DaLoanFee.sol`, `UpgradeInit_FinProDepositFee.sol`, `UpgradeInit_DaPool.sol`, `UpgradeInit_NftBaseUrl.sol` | Upgrade initializers (see 7.2) | cut initializer | new |
 | `diamond/interfaces/IDiamondCut.sol`, `IDiamondLoupe.sol`, `IERC165.sol`, `IERC173.sol`, `IMarketingFacet.sol` | Standard and facet interfaces | interface | unchanged |
 | `diamond/interfaces/IParametersFacet.sol`, `IPaymentFacet.sol`, `IResolverFacet.sol`, `IViewFacet.sol` | Facet interfaces | interface | changed |
 | `diamond/interfaces/IAccountFacet.sol`, `IFinProFacet.sol` | Facet interfaces | interface | new |
@@ -2117,6 +2117,7 @@ The facets read parameters by key only, so the cut must carry `UpgradeInit_DAv2`
 | `UpgradeInit_Membership` | NFT terms and DAO ranges, and legacy expiry dates for NFTs without their own term. It must follow `UpgradeInit_DAv2`, otherwise purchases revert with `NoMembershipTerm` | Reverts `MembershipAlreadyInitialized`; on chain id 56 only 1095/365 days with 365-1825-day ranges pass |
 | `UpgradeInit_DaSaleFees`, `UpgradeInit_DaBuyFeeRange`, `UpgradeInit_DaLoanFee`, `UpgradeInit_FinProDepositFee` | Rewrite one fee and/or its range on a diamond whose `UpgradeInit_DAv2` wrote older values. `UpgradeInit_DAv2` already writes the same values | Revert if DA parameters are not initialized; idempotent |
 | `UpgradeInit_DaPool` | Points the diamond at a new TokenReserveV2 proxy (the old pool keeps its state). NatSpec: intended for test networks only | Expected owner, current pool, new pool's `contracts()` must name this diamond and its node |
+| `UpgradeInit_NftBaseUrl` | Sets the metadata base URL of the regular, ambassador, gift and voucher NFTs to `https://api.rwanftfi.com/v1/nft/info-blockchain/<Base\|Ambassador\|Gift\|Voucher>` (the mainnet NFTs were deployed with `lab.rwanftfi.com`); the NFTs accept `setBaseURL` only from the diamond, and no facet calls it | Skips an NFT address the diamond does not hold; idempotent |
 
 Follow-up initializers run as cuts with an empty facet list (`diamondCut([], init, data)`).
 
@@ -2280,7 +2281,7 @@ Notes on the commands:
 |---|---|
 | `test/Admin.ts` | Gift NFT changes, NFT ranges and upper bounds, the diamond ignoring the sanctions list, holder change event, `reduceLimit`, `claimInactive`, default admin transfer |
 | `test/AmlChecks.ts` | `buyChecks`: signature binding, price to the CheckerAML recipient, one payment per purchase id, no fee or marketing |
-| `test/AuditFixes.ts` | Regression tests of pre-audit fixes: ban rules, wallet change and business sale without an NFT, FinLedger passive with user id, `setClaim` once, pool claim and `availableOf`, no diamond allowance to the pool, the parameter sum with the matching rounded up, the root's sponsor share, the pool and node checks of `UpgradeInit_DAv2`, no accumulative transfer to oneself |
+| `test/AuditFixes.ts` | Regression tests of pre-audit fixes: ban rules, wallet change and business sale without an NFT, FinLedger passive with user id, `setClaim` once, pool claim and `availableOf`, no diamond allowance to the pool, the parameter sum with the matching rounded up, the root's sponsor share, the pool and node checks of `UpgradeInit_DAv2`, the NFT metadata URL of `UpgradeInit_NftBaseUrl`, no accumulative transfer to oneself |
 | `test/CardsPaymasterRWA.ts` | Deposits, signed claims, withdrawal caps and windows, emergency withdrawal |
 | `test/DAO.ts` | Proposals and execution by `SERVICE_ROLE`, voting rules, DAO calls on the diamond |
 | `test/DAv2Breaker.ts` | Adversarial comparison of `SubscriptionSim` with the TypeScript reference model |

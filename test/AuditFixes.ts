@@ -443,4 +443,44 @@ describe("Audit fixes", function () {
       expect([v.bought, v.budget]).deep.eq([0n, 1n]);
     });
   });
+
+  // BIZ-522: the NFTs of mainnet were deployed with lab.rwanftfi.com; only the diamond may change it
+  describe("UpgradeInit_NftBaseUrl", function () {
+    it("Moves the metadata of all four NFTs from lab to api, only by the diamond owner, idempotent", async function () {
+      const f = await loadFixture(fixture);
+      const diamond = await f.view.getAddress();
+      const c = await f.view.getContracts();
+      const nfts: [string, string][] = [
+        [c.regularContract, "Base"],
+        [c.ambContract, "Ambassador"],
+        [c.giftContract, "Gift"],
+        [c.voucherContract, "Voucher"],
+      ];
+      // the state of mainnet: lab, and a token in each contract
+      await impersonateAccount(diamond);
+      await setBalance(diamond, parseEther("1"));
+      const asDiamond = await ethers.getSigner(diamond);
+      const ids: bigint[] = [];
+      for (const [address, name] of nfts) {
+        const nft = await ethers.getContractAt("RegularNFT", address, asDiamond);
+        await nft.setBaseURL(`https://lab.rwanftfi.com/v1/nft/info-blockchain/${name}`);
+        const id = await nft.safeMint.staticCall(f.users[0]);
+        await nft.safeMint(f.users[0]);
+        expect(await nft.tokenURI(id)).eq(`https://lab.rwanftfi.com/v1/nft/info-blockchain/${name}/${id}/metadata.json`);
+        ids.push(id);
+      }
+
+      const init = await ethers.deployContract("UpgradeInit_NftBaseUrl");
+      const cut = await ethers.getContractAt("IDiamondCut", diamond);
+      const data = init.interface.encodeFunctionData("init");
+      await expect(cut.connect(f.users[1]).diamondCut([], init, data)).reverted;
+      for (let run = 0; run < 2; run++) {
+        await cut.diamondCut([], init, data);
+        for (let i = 0; i < nfts.length; i++) {
+          const nft = await ethers.getContractAt("RegularNFT", nfts[i][0]);
+          expect(await nft.tokenURI(ids[i])).eq(`https://api.rwanftfi.com/v1/nft/info-blockchain/${nfts[i][1]}/${ids[i]}/metadata.json`);
+        }
+      }
+    });
+  });
 });

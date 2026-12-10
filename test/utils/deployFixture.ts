@@ -183,17 +183,17 @@ export async function deployFixture() {
     const AmbNFT = await ethers.getContractFactory("AmbNFT")
     const GiftNFT = await ethers.getContractFactory("GiftNFT")
 
-    const regular = await RegularNFT.deploy(diamond, "Regular NFT", "RNFT", "https://lab.rwanftfi.com/v1/nft/info-blockchain/Base")
+    const regular = await RegularNFT.deploy(diamond, "Regular NFT", "RNFT", "https://api.rwanftfi.com/v1/nft/info-blockchain/Base")
     await regular.waitForDeployment()
 
-    const gift = await GiftNFT.deploy(diamond, "Gift NFT", "GNFT", "https://lab.rwanftfi.com/v1/nft/info-blockchain/Gift")
+    const gift = await GiftNFT.deploy(diamond, "Gift NFT", "GNFT", "https://api.rwanftfi.com/v1/nft/info-blockchain/Gift")
     await gift.waitForDeployment()
 
-    const ambassador = await AmbNFT.deploy(diamond, "AMBASSADOR NFT", "ANFT", "https://lab.rwanftfi.com/v1/nft/info-blockchain/Ambassador")
+    const ambassador = await AmbNFT.deploy(diamond, "AMBASSADOR NFT", "ANFT", "https://api.rwanftfi.com/v1/nft/info-blockchain/Ambassador")
     await ambassador.waitForDeployment()
 
     const Voucher = await ethers.getContractFactory("Voucher")
-    const voucher = await Voucher.deploy(diamond, "Voucher", "VCHR", "https://lab.rwanftfi.com/v1/nft/info-blockchain/Voucher")
+    const voucher = await Voucher.deploy(diamond, "Voucher", "VCHR", "https://api.rwanftfi.com/v1/nft/info-blockchain/Voucher")
     await voucher.waitForDeployment()
 
     for await (const user of [deployer, signer, ...users]) {
